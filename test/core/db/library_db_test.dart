@@ -177,8 +177,11 @@ void main() {
         'files',
         'files_fts',
         'folders',
+        'history_gone',
+        'marks',
         'metadata_cache',
         'my_list',
+        'my_list_gone',
         'playback',
         'seasons',
         'sources',
@@ -835,6 +838,47 @@ void main() {
         "UPDATE titles SET director = 'Christopher Nolan', "
         "actors = 'John David Washington, Robert Pattinson', details_at = 11",
       );
+    });
+
+    test('made by version 6 is upgraded and keeps what it held', () {
+      final old = LibraryDb.openAt(path, 6);
+      old.db
+        ..execute(
+          'INSERT INTO titles (id, kind, name, year, tmdb_id, added_at) '
+          "VALUES (3, 0, 'Tenet', 2020, 577922, 9)",
+        )
+        ..execute('INSERT INTO my_list (title, added_at) VALUES (3, 5)')
+        ..execute(
+          'INSERT INTO watch_history (url, watched_at, position_ms, '
+          "duration_ms) VALUES ('http://a.test/t.mkv', 7, 1000, 5000)",
+        );
+      expect(old.db.userVersion, 6);
+      expect(
+        old.db.select("SELECT 1 FROM sqlite_schema WHERE name = 'marks'"),
+        isEmpty,
+      );
+      old.close();
+
+      final upgraded = LibraryDb.open(path);
+      addTearDown(upgraded.close);
+      final db = upgraded.db;
+
+      expect(db.userVersion, 7);
+      expect(db.select('SELECT title FROM my_list').single.values, [3]);
+      expect(db.select('SELECT url FROM watch_history'), hasLength(1));
+      // What is new starts empty: nothing was taken out so far.
+      for (final table in const ['history_gone', 'my_list_gone', 'marks']) {
+        expect(
+          db.select('SELECT count(*) AS n FROM $table').single['n'],
+          0,
+          reason: table,
+        );
+      }
+      // A note that a title was taken off the list goes with the title.
+      db
+        ..execute('INSERT INTO my_list_gone (title, gone_at) VALUES (3, 8)')
+        ..execute('DELETE FROM titles WHERE id = 3');
+      expect(db.select('SELECT 1 FROM my_list_gone'), isEmpty);
     });
 
     test('made by a newer app is refused and left alone', () {

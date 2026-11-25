@@ -18,7 +18,6 @@ Map<String, Object?> _empty() => {
   'device': _device,
   'written_at': _now,
   'history_cleared_at': 0,
-  'positions': <Object?>[],
   'history': <Object?>[],
   'my_list': <Object?>[],
 };
@@ -66,19 +65,6 @@ void main() {
         device: _device,
         writtenAt: _now,
         historyClearedAt: _now - 5000,
-        positions: [
-          SyncedPosition(
-            url: 'http://10.0.0.1/films/Vivarium%20(2019).mkv',
-            at: _now - 100,
-            positionMs: 754000,
-            durationMs: 5820000,
-          ),
-          SyncedPosition(
-            url: 'http://10.0.0.1/films/b.mkv',
-            at: _now - 90,
-            gone: true,
-          ),
-        ],
         history: [
           SyncedWatch(
             url: 'http://10.0.0.1/films/Vivarium%20(2019).mkv',
@@ -134,13 +120,11 @@ void main() {
       expect(back.writtenAt, _now);
       expect(back.historyClearedAt, _now - 5000);
 
-      expect(back.positions, hasLength(2));
-      expect(back.positions[0].url, file.positions[0].url);
-      expect(back.positions[0].at, _now - 100);
-      expect(back.positions[0].gone, isFalse);
-      expect(back.positions[0].positionMs, 754000);
-      expect(back.positions[0].durationMs, 5820000);
-      expect(back.positions[1].gone, isTrue);
+      expect(back.history[0].url, file.history[0].url);
+      expect(back.history[0].at, _now - 100);
+      expect(back.history[0].gone, isFalse);
+      expect(back.history[0].positionMs, 754000);
+      expect(back.history[0].durationMs, 5820000);
 
       expect(back.history, hasLength(3));
       expect(back.history[1].url, file.history[1].url);
@@ -171,7 +155,6 @@ void main() {
         writeSyncFile(const SyncFile(device: _device, writtenAt: _now)),
         isOnSource: _anywhere,
       );
-      expect(read.file!.positions, isEmpty);
       expect(read.file!.history, isEmpty);
       expect(read.file!.myList, isEmpty);
       expect(read.file!.historyClearedAt, 0);
@@ -238,7 +221,7 @@ void main() {
       notOne(_packed(with_('written_at', 0)), 'written at no time');
       notOne(_packed(with_('written_at', '$_now')), 'a time as a text');
       notOne(_packed(with_('history_cleared_at', -1)), 'cleared before time');
-      notOne(_packed(with_('positions', const {'a': 1})), 'positions as a map');
+      notOne(_packed(with_('history', const {'a': 1})), 'history as a map');
       notOne(_packed(with_('history', 'none')), 'history as a text');
       notOne(_packed(with_('my_list', null)), 'no list');
     });
@@ -286,7 +269,7 @@ void main() {
       final read = readSyncFile(
         _packed(
           _empty()
-            ..['positions'] = [
+            ..['history'] = [
               for (var n = 0; n <= maxSyncRows; n++) [n],
             ],
         ),
@@ -305,17 +288,13 @@ void main() {
               ['http://10.0.0.1/films/a.mkv', _now, 0, 1, 2, 0],
               ['http://evil.example/a.mkv', _now, 0, 1, 2, 0],
               ['http://10.0.0.1.evil.example/a.mkv', _now, 0, 1, 2, 0],
-            ]
-            ..['positions'] = [
-              ['http://evil.example/a.mkv', _now, 0, 1, 2],
-              ['http://10.0.0.1/films/a.mkv', _now, 0, 1, 2],
+              ['https://10.0.0.1@evil.example/a.mkv', _now, 0, 1, 2, 0],
             ],
         ),
         isOnSource: (url) => url.host == '10.0.0.1',
       );
       expect(read.problem, isNull);
       expect(read.file!.history.single.url, 'http://10.0.0.1/films/a.mkv');
-      expect(read.file!.positions.single.url, 'http://10.0.0.1/films/a.mkv');
       expect(read.leftOut, 3);
     });
 

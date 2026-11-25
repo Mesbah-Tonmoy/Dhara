@@ -66,6 +66,45 @@ void main() {
     );
   });
 
+  test('reads the positions again when the library was changed from '
+      'outside', () async {
+    final resume = await open();
+    watch(resume, 'a.mkv', minutes: 5);
+    watch(resume, 'b.mkv', minutes: 7);
+    await written();
+
+    // What merging another copy's history does: one position moves on,
+    // one goes, one is new.
+    db.db
+      ..execute(
+        'UPDATE playback SET position_ms = ? WHERE url = ?',
+        [const Duration(minutes: 50).inMilliseconds, '${_url('a.mkv')}'],
+      )
+      ..execute('DELETE FROM playback WHERE url = ?', ['${_url('b.mkv')}'])
+      ..execute(
+        'INSERT INTO playback (url, position_ms, duration_ms, updated_at) '
+        'VALUES (?, ?, ?, ?)',
+        [
+          '${_url('c.mkv')}',
+          const Duration(minutes: 9).inMilliseconds,
+          _movie.inMilliseconds,
+          now.millisecondsSinceEpoch,
+        ],
+      );
+    expect(resume.positionFor(_url('a.mkv')), const Duration(minutes: 5));
+
+    await resume.reload();
+    expect(resume.positionFor(_url('a.mkv')), const Duration(minutes: 50));
+    expect(resume.positionFor(_url('b.mkv')), isNull);
+    expect(resume.positionFor(_url('c.mkv')), const Duration(minutes: 9));
+
+    // A store without a library has nothing to read again.
+    final alone = ResumeStore();
+    alone.save(_url('a.mkv'), position: const Duration(minutes: 5), duration: _movie);
+    await alone.reload();
+    expect(alone.positionFor(_url('a.mkv')), const Duration(minutes: 5));
+  });
+
   test('has nothing for a video never played', () async {
     expect((await open()).positionFor(_url('a.mkv')), isNull);
   });

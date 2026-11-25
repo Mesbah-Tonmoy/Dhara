@@ -440,6 +440,14 @@ Done:
 - **(1), 2026-11-26.** The sync file (`lib/features/sync/sync_file.dart`):
   what it holds, how it is written (JSON, packed), and a reader that
   takes it apart as untrusted input. Nothing reads or writes one yet.
+- **(2), 2026-11-26.** Schema version 7 (what was taken out of the
+  history and off My List is noted, with when), writing out what a copy
+  knows, and merging in what others wrote (`SyncStore`). Removals are in
+  it already, not left for (4): a merge without them would bring back
+  what was taken out. A title another library lacks needs no list of its
+  own to wait in: the other copy's file stays in the folder and is read
+  again. The file lost its list of positions: a history entry says where
+  its video was left. Nothing in the app calls any of it yet.
 
 ### 8. Design
 

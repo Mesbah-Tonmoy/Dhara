@@ -27,11 +27,24 @@ class MyListStore {
       'SELECT id, ? FROM titles WHERE id = ?',
       [_clock().millisecondsSinceEpoch, title],
     );
+    // On it again: that it was once taken off no longer counts.
+    _db.execute('DELETE FROM my_list_gone WHERE title = ?', [title]);
     return contains(title);
   }
 
-  void remove(int title) =>
-      _db.execute('DELETE FROM my_list WHERE title = ?', [title]);
+  /// Takes [title] off the list, and notes when: a copy of the app on
+  /// another PC that still has it on its list takes it off too, and does
+  /// not bring it back (see `SyncStore`).
+  void remove(int title) {
+    _db.execute('DELETE FROM my_list WHERE title = ?', [title]);
+    if (_db.updatedRows == 0) return;
+    _db.execute(
+      'INSERT INTO my_list_gone (title, gone_at) '
+      'SELECT id, ?1 FROM titles WHERE id = ?2 '
+      'ON CONFLICT (title) DO UPDATE SET gone_at = excluded.gone_at',
+      [_clock().millisecondsSinceEpoch, title],
+    );
+  }
 
   bool contains(int title) =>
       _db.select('SELECT 1 FROM my_list WHERE title = ?', [title]).isNotEmpty;

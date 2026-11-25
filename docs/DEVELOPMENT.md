@@ -24,7 +24,7 @@ The full project brief lives in [BRIEF.md](../BRIEF.md) (mirrored in
 | 8. Packaging, security review and docs | Done: the app was gone through against section 7 of the brief ([security-review.md](security-review.md)), there is a per-user installer with a checksum (see [Installer](#installer)), and the README is there in English and Bangla, with how to keep the player up to date and a list of what to try by hand ([manual-test.bn.md](manual-test.bn.md)). On 2026-11-18 the libmpv of 2023 was replaced by a current build (see [Player hardening](#player-hardening)). **Not yet tried:** the installer on a PC without the Visual C++ runtime, an update over an older version, and the newer libmpv on real BDIX servers. The installer is to be made again after the PC it was built on is reset |
 | 9 | Not started |
 | Production build (version 1.1.0, 2026-11-24) | Done: one code, two builds. The installer holds the production build, which fills its library by itself on its first start (a snapshot fetched from the address it was built with, or one that came in the installer), finds the servers that answer, carries a TMDB key if it was built with one, looks titles up and reads the servers again by itself. Tried with real builds, with test installers the script made and with the user's snapshot on Google Drive; see [The first start of a production build](#the-first-start-of-a-production-build). **Not yet tried:** an installer run on a second PC, a build with a real TMDB key (none was used: the PC is to be set up anew first), and matching in a production build against TMDB itself |
-| The user's data on several PCs | Under way since 2026-11-26: the file the copies will hand each other is defined and read strictly; see [The user's data on several PCs](#the-users-data-on-several-pcs). Nothing is synced yet |
+| The user's data on several PCs | Under way since 2026-11-26: the file the copies will hand each other is defined and read strictly, a copy can write out what it knows and merge in what others wrote (the library database is at schema version 7 for it); see [The user's data on several PCs](#the-users-data-on-several-pcs). Nothing is synced yet |
 | Updates from inside the app (version 1.2.0, 2026-11-25) | Done in code and in automated tests: a production build that was given an address and a key asks once a day whether a newer version exists and says so; on a click it fetches the installer, checks it against the signed notice, starts it and closes; see [Updates from inside the app](#updates-from-inside-the-app). How to make such a release is in the [README](../README.md#building-it), and what to try by hand in [manual-test.bn.md](manual-test.bn.md). **Not yet tried:** any of it in a real build against a real address (it needs a notice and an installer put on a host, and a key, which are the user's to make), an update over an older version, and whether Google Drive hands an `.exe` to a program as it does the snapshot |
 
 ## Prerequisites (Windows)
@@ -1095,7 +1095,10 @@ positions, since schema version 2 the titles those videos are copies
 of (see [Titles and metadata](#titles-and-metadata)), and since version 3
 My List, the watch history and the indexes Home reads by, since
 version 4 who made a title and when TMDB's page of it was read, and since
-versions 5 and 6 the same in less room (below). A database of an
+versions 5 and 6 the same in less room (below), and since version 7
+(2026-11-26) what the user took out of the history and off My List, with
+when (see [The user's data on several PCs](#the-users-data-on-several-pcs)).
+A database of an
 older version is upgraded in place and keeps what it holds (from version 2:
 the unfinished videos start the history). **A build older than the file
 cannot open it:** it runs with an empty index for that run and leaves the
@@ -1718,7 +1721,8 @@ and what Windows SmartScreen does.
 
 Under way since 2026-11-26; the plan and what is done are in
 [ROADMAP.md](ROADMAP.md), point 7. **Nothing is synced yet**: what is
-there so far is the file the copies of the app will hand each other.
+there so far is the file the copies of the app will hand each other, and
+the writing out and merging in, which nothing in the app calls yet.
 
 ### The sync file
 
@@ -1728,10 +1732,10 @@ user names, and read the files the other copies wrote there
 `dhara-sync-<device>.json.gz`, where the device is a name made up at
 random, and holds, as JSON packed with gzip:
 
-- **positions**: where a video was left (its address, the position, its
-  length), with when;
-- **history**: a video that was watched, with when, how far, and whether
-  to the end;
+- **history**: a video that was watched (its address), with when, where
+  it was left, how long it is, and whether it was watched to the end.
+  Where a video is resumed from is this too, so positions have no list of
+  their own;
 - **my_list**: a film or show, named so that another PC can find its own
   entry for it (its TMDB id, and the names its files give it: the keys of
   the library, such as `m|vivarium|2019`), with when it was put on;
@@ -1763,6 +1767,70 @@ A history of 5,000 videos is under 200 KB packed.
 Tested (`test/features/sync/sync_file_test.dart`): what is written is
 read back as it was; every refusal above, a file cut in half, and a file
 of 120 KB that unpacks to 120 MB.
+
+### Writing out and merging
+
+`SyncStore` (`lib/features/sync/sync_store.dart`) runs in the library
+isolate. `export` makes the file of this copy; `merge` takes in the files
+of the others, in one transaction.
+
+**What is taken out has to be remembered**, or the next merge brings it
+back from a copy that still has it. Since schema version 7 the library
+notes it (`lib/core/db/library_db.dart`):
+
+- `history_gone`: a video taken out of the history, with when
+  (`HistoryStore.forget` and `remove`). The note goes when the video is
+  watched again.
+- `my_list_gone`: a title taken off My List, with when
+  (`MyListStore.remove`). It goes when the title is put on again, and
+  with the title.
+- `marks`, `history_cleared_at`: when the whole history was cleared last
+  (`forgetAll`). One time says it for everything watched before.
+
+Dropping the oldest videos to keep the history at 5,000 is no taking out
+and leaves no note. Notes older than 180 days are dropped when a file is
+written; a copy that was not opened for longer can bring such a thing
+back.
+
+**What goes into the file:** the history and the notes of videos on a
+server of the source list (scheme, host and port: `syncServerOf`), so
+what was played from a pasted address stays on its PC; and My List with
+its notes, each title named by its TMDB id and up to 32 of its keys.
+
+**How files are merged:** of two states of one thing the one that changed
+later holds, and "taken out" is a state like any other.
+
+- The history is cleared up to the latest clearing any copy knows of.
+- For each video the latest of what the files say is held against what
+  this copy has (the video's entry, or its note). If it is newer it is
+  taken: the entry with its time, or the taking out. With it goes where
+  the video is resumed from (`playback`): nowhere once it was watched to
+  the end or taken out, else the place of that watching.
+- A title of another copy's list is found here by its TMDB id, else by
+  one of its keys, and only as the same kind (film or show) and not in a
+  title known to be another film. If this library does not have it,
+  nothing is kept of it: the other copy's file stays in the folder, so
+  the next merge finds the title once the library has it. `SyncMerged`
+  says how many such titles wait.
+- A time more than a day ahead of this PC's clock is not believed: it
+  would win against everything from then on.
+
+Merging is the same whatever the order and however often: the same files
+give the same library. It rests on the PCs' clocks being roughly right;
+of two changes made within the clocks' difference, the wrong one can win.
+
+After a merge the positions the player keeps in memory are read again
+(`ResumeStore.reload`).
+
+Tested (`test/features/sync/sync_store_test.dart`) with two and three
+libraries standing in for PCs, each with the same titles under numbers
+of its own, handing each other files through the real writer and reader:
+history and positions travel; the later watching wins on both; a video
+finished elsewhere is no longer resumed; a video taken out, a title taken
+off and a cleared history stay out and do not come back from the other
+side; watched or listed again later, they are back on both; a title the
+other library lacks waits and is found once it is there; three PCs merged
+in two different orders end the same.
 
 ## Titles and metadata
 

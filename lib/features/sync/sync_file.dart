@@ -44,26 +44,10 @@ class SyncedListing {
   final bool gone;
 }
 
-/// Where a video was left, or that its position was forgotten.
-class SyncedPosition {
-  const SyncedPosition({
-    required this.url,
-    required this.at,
-    this.gone = false,
-    this.positionMs = 0,
-    this.durationMs = 0,
-  });
-
-  final String url;
-
-  /// When it was left there, or forgotten.
-  final int at;
-  final bool gone;
-  final int positionMs;
-  final int durationMs;
-}
-
-/// A video that was watched, or one that was taken out of the history.
+/// A video that was watched, with where it was left, or one that was taken
+/// out of the history. Where a video is to be resumed from is this too:
+/// the place it was left at when it was watched last, unless it was
+/// watched to the end.
 class SyncedWatch {
   const SyncedWatch({
     required this.url,
@@ -84,9 +68,9 @@ class SyncedWatch {
   final bool finished;
 }
 
-/// What one copy of the app knows of what its user did: My List, the
-/// watch history and where videos were left, with when each of them last
-/// changed, so that copies can tell which of two is the newer.
+/// What one copy of the app knows of what its user did: My List and the
+/// watch history (which says where each video was left), with when each
+/// of them last changed, so that copies can tell which of two is the newer.
 ///
 /// Every copy writes one file of its own into the sync folder and reads
 /// the others'. What was removed stays in it, marked as gone, or another
@@ -96,7 +80,6 @@ class SyncFile {
     required this.device,
     required this.writtenAt,
     this.historyClearedAt = 0,
-    this.positions = const [],
     this.history = const [],
     this.myList = const [],
   });
@@ -109,7 +92,6 @@ class SyncFile {
   /// When the whole history was cleared last; 0 if never. Whatever was
   /// watched before that is gone.
   final int historyClearedAt;
-  final List<SyncedPosition> positions;
   final List<SyncedWatch> history;
   final List<SyncedListing> myList;
 }
@@ -132,8 +114,7 @@ const maxSyncFileBytes = 16 * 1024 * 1024;
 const maxSyncUnpackedBytes = 96 * 1024 * 1024;
 
 /// The most rows of one kind that are taken from a file. A copy keeps
-/// 5,000 watched videos and 2,000 positions; what was removed is kept
-/// besides, for a while.
+/// 5,000 watched videos; what was removed is kept besides, for a while.
 const maxSyncRows = 50000;
 
 const _maxUrl = 4096;
@@ -150,7 +131,6 @@ const _maxYear = 2200;
 ///
 ///     {"dhara_sync": 1, "device": "…", "written_at": …,
 ///      "history_cleared_at": …,
-///      "positions": [[url, at, gone, position_ms, duration_ms], …],
 ///      "history": [[url, at, gone, position_ms, duration_ms, finished], …],
 ///      "my_list": [{"kind": 0, "tmdb": 123, "keys": ["m|…"], "name": "…",
 ///                   "year": 2019, "at": …, "gone": 0}, …]}
@@ -163,10 +143,6 @@ List<int> writeSyncFile(SyncFile file) {
         'device': file.device,
         'written_at': file.writtenAt,
         'history_cleared_at': file.historyClearedAt,
-        'positions': [
-          for (final row in file.positions)
-            [row.url, row.at, flag(row.gone), row.positionMs, row.durationMs],
-        ],
         'history': [
           for (final row in file.history)
             [
@@ -267,7 +243,6 @@ SyncFileRead readSyncFile(
   final device = all['device'];
   final writtenAt = _time(all['written_at']);
   final cleared = all['history_cleared_at'];
-  final positions = all['positions'];
   final history = all['history'];
   final myList = all['my_list'];
   if (device is! String ||
@@ -276,14 +251,11 @@ SyncFileRead readSyncFile(
       cleared is! int ||
       cleared < 0 ||
       cleared > _maxTime ||
-      positions is! List<Object?> ||
       history is! List<Object?> ||
       myList is! List<Object?>) {
     return notOne;
   }
-  if (positions.length > maxSyncRows ||
-      history.length > maxSyncRows ||
-      myList.length > maxSyncRows) {
+  if (history.length > maxSyncRows || myList.length > maxSyncRows) {
     return tooLarge;
   }
 
@@ -303,11 +275,6 @@ SyncFileRead readSyncFile(
     return value;
   }
 
-  final takenPositions = <SyncedPosition>[];
-  for (final row in positions) {
-    final position = _position(row, address);
-    position == null ? leftOut++ : takenPositions.add(position);
-  }
   final takenHistory = <SyncedWatch>[];
   for (final row in history) {
     final watch = _watch(row, address);
@@ -323,34 +290,10 @@ SyncFileRead readSyncFile(
       device: device,
       writtenAt: writtenAt,
       historyClearedAt: cleared,
-      positions: takenPositions,
       history: takenHistory,
       myList: takenList,
     ),
     leftOut: leftOut,
-  );
-}
-
-SyncedPosition? _position(Object? row, String? Function(Object?) address) {
-  if (row is! List<Object?> || row.length < 5) return null;
-  final url = address(row[0]);
-  final at = _time(row[1]);
-  final gone = _flag(row[2]);
-  final position = _length(row[3]);
-  final duration = _length(row[4]);
-  if (url == null ||
-      at == null ||
-      gone == null ||
-      position == null ||
-      duration == null) {
-    return null;
-  }
-  return SyncedPosition(
-    url: url,
-    at: at,
-    gone: gone,
-    positionMs: position,
-    durationMs: duration,
   );
 }
 

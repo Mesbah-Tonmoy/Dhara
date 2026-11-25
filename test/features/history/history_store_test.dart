@@ -216,6 +216,60 @@ void main() {
     });
   });
 
+  group('what is taken out is noted, for the copies on other PCs', () {
+    List<List<Object?>> gone() => [
+      for (final row in library.db.select(
+        'SELECT url, gone_at FROM history_gone ORDER BY url',
+      ))
+        row.values,
+    ];
+
+    test('a video, with when; the note goes when it is watched again', () {
+      watch('a.mkv');
+      watch('b.mkv');
+      clock = clock.add(const Duration(minutes: 5));
+      store.forget('http://a.test/a.mkv', otherCopies: ['http://b.test/a.mkv']);
+
+      expect(gone(), [
+        ['http://a.test/a.mkv', clock.millisecondsSinceEpoch],
+        ['http://b.test/a.mkv', clock.millisecondsSinceEpoch],
+      ]);
+      expect(store.clearedAt, 0);
+
+      watch('a.mkv');
+      expect(gone(), [
+        ['http://b.test/a.mkv', isA<int>()],
+      ]);
+    });
+
+    test('the whole history, as one time', () {
+      watch('a.mkv');
+      watch('b.mkv');
+      store.remove('http://a.test/a.mkv');
+      expect(gone(), hasLength(1));
+
+      clock = clock.add(const Duration(minutes: 5));
+      store.forgetAll();
+      expect(store.clearedAt, clock.millisecondsSinceEpoch);
+      expect(gone(), isEmpty, reason: 'the one time says it for all');
+      expect(store.count(), 0);
+
+      // Cleared again later: the later time counts.
+      clock = clock.add(const Duration(minutes: 5));
+      store.clear();
+      expect(store.clearedAt, clock.millisecondsSinceEpoch);
+    });
+
+    test('dropping the oldest videos to keep the history short is no '
+        'taking out', () {
+      watch('a.mkv');
+      watch('b.mkv');
+      watch('c.mkv');
+      expect(store.trim(keep: 1), 2);
+      expect(gone(), isEmpty);
+    });
+  });
+
   test('takes a URL as it is, whatever it holds', () {
     const odd = "http://a.test/it's'; DROP TABLE watch_history; --.mkv";
     store.record(odd, positionMs: 1, durationMs: 2, finished: false);

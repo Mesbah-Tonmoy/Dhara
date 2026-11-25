@@ -167,7 +167,7 @@ class LibraryDb {
 
   /// The schema this version of the app reads and writes. Raise it together
   /// with a new entry in [_migrations].
-  static const schemaVersion = 6;
+  static const schemaVersion = 7;
 
   /// The versions that leave much of the file empty when a library is
   /// upgraded to them.
@@ -247,7 +247,34 @@ const _migrations = [
   _schemaV4,
   _schemaV5,
   _schemaV6,
+  _schemaV7,
 ];
+
+/// What was taken out, for copies of the app on other PCs
+/// (lib/features/sync).
+const _schemaV7 = '''
+-- A video the user took out of the history, with when. Another copy of
+-- the app that still has it would otherwise bring it back. The row goes
+-- when the video is watched again.
+CREATE TABLE history_gone (
+  url TEXT PRIMARY KEY,
+  gone_at INTEGER NOT NULL
+) STRICT, WITHOUT ROWID;
+
+-- The same for a title that was taken off My List. It goes when the title
+-- is put on again.
+CREATE TABLE my_list_gone (
+  title INTEGER PRIMARY KEY REFERENCES titles (id) ON DELETE CASCADE,
+  gone_at INTEGER NOT NULL
+) STRICT;
+
+-- Single numbers that belong to the library. 'history_cleared_at': when
+-- the whole history was cleared last; what was watched before is gone.
+CREATE TABLE marks (
+  name TEXT PRIMARY KEY,
+  value INTEGER NOT NULL
+) STRICT, WITHOUT ROWID;
+''';
 
 /// Short addresses. Measured on 577,000 videos: see docs/DEVELOPMENT.md.
 const _schemaV6 = '''

@@ -59,6 +59,38 @@ void main() {
     expect(store.ids(), isEmpty);
   });
 
+  group('a title that is taken off is noted, for the copies on other '
+      'PCs', () {
+    List<List<Object?>> gone() => [
+      for (final row in library.db.select(
+        'SELECT title, gone_at FROM my_list_gone ORDER BY title',
+      ))
+        row.values,
+    ];
+
+    test('with when; the note goes when it is put on again', () {
+      store
+        ..add(1)
+        ..add(2)
+        ..remove(1);
+      expect(gone(), [
+        [1, clock.millisecondsSinceEpoch],
+      ]);
+
+      store.add(1);
+      expect(gone(), isEmpty);
+      expect(store.ids(), [1, 2]);
+    });
+
+    test('but not a title that was not on the list', () {
+      store
+        ..add(1)
+        ..remove(3)
+        ..remove(99);
+      expect(gone(), isEmpty);
+    });
+  });
+
   test('a title that is removed from the library leaves the list', () {
     store.add(1);
     library.db.execute('DELETE FROM titles WHERE id = 1');

@@ -78,6 +78,24 @@ class ResumeStore {
     }
   }
 
+  /// Reads the saved positions again, in place of what is known here:
+  /// the library was changed from outside this store (what another copy
+  /// of the app knows was merged in). Never throws.
+  Future<void> reload() async {
+    final library = _library;
+    if (library == null) return;
+    try {
+      // Asked after every change this store sent before, so those are in.
+      final saved = await library.run(_readPositions, maxEntries);
+      _entries.clear();
+      for (final (url, position, duration) in saved) {
+        _entries[url] = (position, duration);
+      }
+    } on LibraryWorkException {
+      // What is known here stays.
+    }
+  }
+
   /// The position to resume [url] from, or `null` to start at the beginning.
   Duration? positionFor(Uri url) {
     final entry = _entries[_keyFor(url)];

@@ -53,21 +53,27 @@ class HistoryStore {
     required int durationMs,
     required bool finished,
     int? at,
-  }) => _db.execute(
-    'INSERT INTO watch_history '
-    '(url, watched_at, position_ms, duration_ms, finished) '
-    'VALUES (?1, ?2, ?3, ?4, ?5) ON CONFLICT (url) DO UPDATE SET '
-    'watched_at = excluded.watched_at, position_ms = excluded.position_ms, '
-    'duration_ms = excluded.duration_ms, finished = excluded.finished',
-    [
-      url,
-      at ?? _clock().millisecondsSinceEpoch,
-      // Watched to the end: nothing is left of it.
-      if (finished) durationMs else positionMs,
-      durationMs,
-      if (finished) 1 else 0,
-    ],
-  );
+  }) {
+    _db
+      ..execute(
+        'INSERT INTO watch_history '
+        '(url, watched_at, position_ms, duration_ms, finished) '
+        'VALUES (?1, ?2, ?3, ?4, ?5) ON CONFLICT (url) DO UPDATE SET '
+        'watched_at = excluded.watched_at, '
+        'position_ms = excluded.position_ms, '
+        'duration_ms = excluded.duration_ms, finished = excluded.finished',
+        [
+          url,
+          at ?? _clock().millisecondsSinceEpoch,
+          // Watched to the end: nothing is left of it.
+          if (finished) durationMs else positionMs,
+          durationMs,
+          if (finished) 1 else 0,
+        ],
+      )
+      // Watched again: that it was once taken out no longer counts.
+      ..execute('DELETE FROM history_gone WHERE url = ?', [url]);
+  }
 
   /// What was watched, the latest first.
   List<WatchedVideo> entries({int limit = 100, int offset = 0}) => [
@@ -91,11 +97,44 @@ class HistoryStore {
       _db.select('SELECT count(*) AS n FROM watch_history').single['n'] as int;
 
   /// Takes [url] out of the history. Its resume position is not touched.
-  void remove(String url) =>
-      _db.execute('DELETE FROM watch_history WHERE url = ?', [url]);
+  void remove(String url) {
+    _db.execute('DELETE FROM watch_history WHERE url = ?', [url]);
+    _noteGone(url);
+  }
 
   /// Empties the history. Resume positions are not touched.
-  void clear() => _db.execute('DELETE FROM watch_history');
+  void clear() {
+    _db.execute('DELETE FROM watch_history');
+    _noteCleared();
+  }
+
+  /// When the whole history was cleared last, in milliseconds; 0 if it
+  /// never was.
+  int get clearedAt => switch (_db.select(
+    "SELECT value FROM marks WHERE name = 'history_cleared_at'",
+  )) {
+    final rows when rows.isNotEmpty => rows.single['value'] as int,
+    _ => 0,
+  };
+
+  /// Notes that [url] was taken out just now, so that a copy of the app
+  /// on another PC that still has it takes it out too, and does not bring
+  /// it back (see `SyncStore`).
+  void _noteGone(String url) => _db.execute(
+    'INSERT INTO history_gone (url, gone_at) VALUES (?1, ?2) '
+    'ON CONFLICT (url) DO UPDATE SET gone_at = excluded.gone_at',
+    [url, _clock().millisecondsSinceEpoch],
+  );
+
+  /// Notes that the whole history was cleared just now. What was taken
+  /// out one by one before needs no note any more.
+  void _noteCleared() => _db
+    ..execute(
+      "INSERT INTO marks (name, value) VALUES ('history_cleared_at', ?1) "
+      'ON CONFLICT (name) DO UPDATE SET value = excluded.value',
+      [_clock().millisecondsSinceEpoch],
+    )
+    ..execute('DELETE FROM history_gone');
 
   /// Drops all but the [keep] most recently watched videos and returns
   /// how many were dropped.
@@ -246,6 +285,7 @@ extension HistoryPage on HistoryStore {
           _db
             ..execute('DELETE FROM watch_history WHERE url = ?', [each])
             ..execute('DELETE FROM playback WHERE url = ?', [each]);
+          _noteGone(each);
         }
       });
 
@@ -254,5 +294,6 @@ extension HistoryPage on HistoryStore {
     _db
       ..execute('DELETE FROM watch_history')
       ..execute('DELETE FROM playback');
+    _noteCleared();
   });
 }
