@@ -299,6 +299,8 @@ void main() {
           'lib/features/sources/source_test_controller.dart',
           'lib/features/sources/ui/server_discovery_screen.dart',
           'lib/features/sources/ui/source_list_files.dart',
+          // For gzip alone: a sync file is packed.
+          'lib/features/sync/sync_file.dart',
           // Saves the installer of a newer version in the app's own
           // folder, under a name made from the version's numbers, and
           // reads it back to check it.

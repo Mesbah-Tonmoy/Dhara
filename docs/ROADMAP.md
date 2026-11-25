@@ -404,6 +404,43 @@ Seen while this was built, and left as it is:
   and a stored secret; a free project is paused after a week without use);
   Firebase (weak on Windows desktop).
 
+Agreed with the user on 2026-11-26 (the plan, and two lines for section 7
+of the brief, written into it with the increment that needs them):
+
+- **Where:** a "sync folder" the user names in Settings, inside whatever
+  keeps a folder in step between their PCs (OneDrive, Google Drive for
+  desktop, another such program). The app contacts nobody for it. Writing
+  to Google Drive itself would need a sign-in to Google inside the app,
+  which the brief rules out (no accounts, no browser, a stored secret).
+- **One file per copy of the app:** each writes only its own and reads
+  the others', so no two PCs ever write one file and the cloud program
+  has no conflict to make copies of.
+- **What travels:** My List, the watch history, and where videos were
+  left. Not the settings (buffer and interface size are a PC's own), and
+  not the source list for now.
+- **Merging:** of two entries the one changed later holds; what was
+  removed stays in the file, marked as gone, so another copy does not
+  bring it back. This rests on the PCs' clocks.
+- **A title** is named by its TMDB id, else by the names its files give
+  it; one that a PC's library does not have yet waits there.
+- **A sync file is untrusted input:** read strictly, and a video's
+  address only if it lies on a server of the source list (so a video
+  played from a pasted address does not travel).
+- The library database goes to schema version 7 for it, which a 1.2.0
+  does not open: every PC needs the new version.
+
+The increments: (1) the sync file, its reader and writer; (2) schema 7,
+writing out what a copy knows and merging in what another wrote; (3) the
+folder setting, when it writes and reads, Settings, the brief's lines;
+(4) removals that reach the other PC, and My List entries that wait;
+(5) docs, the manual test list, version 1.3.0.
+
+Done:
+
+- **(1), 2026-11-26.** The sync file (`lib/features/sync/sync_file.dart`):
+  what it holds, how it is written (JSON, packed), and a reader that
+  takes it apart as untrusted input. Nothing reads or writes one yet.
+
 ### 8. Design
 
 - Done on 2026-11-20: the filters on the search and browse page can be

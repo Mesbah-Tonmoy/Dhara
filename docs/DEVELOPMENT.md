@@ -24,6 +24,7 @@ The full project brief lives in [BRIEF.md](../BRIEF.md) (mirrored in
 | 8. Packaging, security review and docs | Done: the app was gone through against section 7 of the brief ([security-review.md](security-review.md)), there is a per-user installer with a checksum (see [Installer](#installer)), and the README is there in English and Bangla, with how to keep the player up to date and a list of what to try by hand ([manual-test.bn.md](manual-test.bn.md)). On 2026-11-18 the libmpv of 2023 was replaced by a current build (see [Player hardening](#player-hardening)). **Not yet tried:** the installer on a PC without the Visual C++ runtime, an update over an older version, and the newer libmpv on real BDIX servers. The installer is to be made again after the PC it was built on is reset |
 | 9 | Not started |
 | Production build (version 1.1.0, 2026-11-24) | Done: one code, two builds. The installer holds the production build, which fills its library by itself on its first start (a snapshot fetched from the address it was built with, or one that came in the installer), finds the servers that answer, carries a TMDB key if it was built with one, looks titles up and reads the servers again by itself. Tried with real builds, with test installers the script made and with the user's snapshot on Google Drive; see [The first start of a production build](#the-first-start-of-a-production-build). **Not yet tried:** an installer run on a second PC, a build with a real TMDB key (none was used: the PC is to be set up anew first), and matching in a production build against TMDB itself |
+| The user's data on several PCs | Under way since 2026-11-26: the file the copies will hand each other is defined and read strictly; see [The user's data on several PCs](#the-users-data-on-several-pcs). Nothing is synced yet |
 | Updates from inside the app (version 1.2.0, 2026-11-25) | Done in code and in automated tests: a production build that was given an address and a key asks once a day whether a newer version exists and says so; on a click it fetches the installer, checks it against the signed notice, starts it and closes; see [Updates from inside the app](#updates-from-inside-the-app). How to make such a release is in the [README](../README.md#building-it), and what to try by hand in [manual-test.bn.md](manual-test.bn.md). **Not yet tried:** any of it in a real build against a real address (it needs a notice and an installer put on a host, and a key, which are the user's to make), an update over an older version, and whether Google Drive hands an `.exe` to a program as it does the snapshot |
 
 ## Prerequisites (Windows)
@@ -1713,6 +1714,56 @@ an installed copy (the notice was signed anew with the right link; it
 has to be put on Drive by the user); an update over an older version;
 and what Windows SmartScreen does.
 
+## The user's data on several PCs
+
+Under way since 2026-11-26; the plan and what is done are in
+[ROADMAP.md](ROADMAP.md), point 7. **Nothing is synced yet**: what is
+there so far is the file the copies of the app will hand each other.
+
+### The sync file
+
+Every copy of the app will write one file of its own into a folder the
+user names, and read the files the other copies wrote there
+(`lib/features/sync/sync_file.dart`). It is called
+`dhara-sync-<device>.json.gz`, where the device is a name made up at
+random, and holds, as JSON packed with gzip:
+
+- **positions**: where a video was left (its address, the position, its
+  length), with when;
+- **history**: a video that was watched, with when, how far, and whether
+  to the end;
+- **my_list**: a film or show, named so that another PC can find its own
+  entry for it (its TMDB id, and the names its files give it: the keys of
+  the library, such as `m|vivarium|2019`), with when it was put on;
+- when the whole history was cleared last.
+
+Each entry carries the time it last changed, and what was removed stays
+in the file marked as gone: that is what lets two copies agree on the
+newer of two states without ever writing the same file.
+
+`readSyncFile` treats a file as untrusted input (the folder is one other
+programs write to):
+
+- at most 16 MB as it lies there, and it is unpacked piece by piece and
+  dropped once it passes 96 MB, so a small file cannot fill the memory;
+- no gzip, no JSON, a head that is not what it must be (a device name
+  that is not `[a-z0-9-]`, a time that is none, a list that is no list),
+  or half a file the cloud program has not brought over yet: **not a
+  sync file**, refused whole. A file of a newer kind says so;
+- at most 50,000 rows of a kind;
+- a row is taken only if every value is of its type and in its range,
+  and a video's address only if it is an http(s) address without a user
+  name **on a server of the source list** (the caller says which those
+  are). A row that fails is left out and counted; nothing of it is asked
+  about, and no other scheme or path gets in;
+- fields this version does not know are passed over.
+
+A history of 5,000 videos is under 200 KB packed.
+
+Tested (`test/features/sync/sync_file_test.dart`): what is written is
+read back as it was; every refusal above, a file cut in half, and a file
+of 120 KB that unpacks to 120 MB.
+
 ## Titles and metadata
 
 The index is a list of files. This part works out which film or show each
@@ -1926,7 +1977,7 @@ lib/features/details/  the page of a title: copies, episodes, what to play
 lib/features/browse/   search and browse: query, controller, grid
 lib/features/playback/ which copy to play, and opening the player
 lib/features/        the other features: sources, indexer, metadata,
-                     player, history, my_list, snapshot, update
+                     player, history, my_list, snapshot, update, sync
 windows/runner/      the Windows window (frameless title bar support)
 test/                automated tests (run anywhere)
 test/fixtures/       saved server answers the adapter tests run against
