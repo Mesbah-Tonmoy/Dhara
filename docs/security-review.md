@@ -18,7 +18,11 @@ untrusted input and believed only if it is signed, and the key that signs
 has no private half anywhere in the app; and, on the user's click only, the
 app fetches the installer of a newer version, checks it against the signed
 notice and starts it. That last one is the exception to "nothing is ever
-executed". With version 1.2.0, 1,743 tests pass. None of it has run in a
+executed". On 2026-11-26 syncing through a folder the user names was
+added (version 1.3.0; rows marked "since 2026-11-26"): the brief has a
+line for the sync file as untrusted input and one for what is written
+into that folder. With version 1.2.0, 1,743 tests passed; with 1.3.0,
+over 1,800 do. None of it has run in a
 real build against a real address yet, and no real signing key exists: both
 wait for the PC to be set up anew (finding 8).
 

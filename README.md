@@ -33,6 +33,9 @@ ads and no telemetry.
 - **Play starts on the fastest copy** in the quality you prefer. If a
   server stalls, the video goes on from another copy at the same position.
 - **Resume, next episode with a countdown, My List and History.**
+- **The same on all your PCs, if you want:** name a folder that OneDrive
+  or Google Drive keeps in step, and My List, the history and where you
+  left each video follow you.
 - **Seek steps of your own:** separate values for back and forward, used
   by the buttons and the arrow keys.
 - **Everything works from the keyboard.**
@@ -130,7 +133,8 @@ In the player:
 
 ## Your data
 
-Everything the app keeps is on this PC:
+Everything the app keeps is on this PC, unless you name a sync folder
+(see [On several PCs](#on-several-pcs)):
 
 | What | Where |
 |---|---|
@@ -138,6 +142,7 @@ Everything the app keeps is on this PC:
 | Settings and your changes to the server list | `shared_preferences.json` and `sources.json` in the same folder |
 | Downloaded posters (at most 300 MB) | `images` in the same folder |
 | TMDB key | development build: Windows Credential Manager, entry `Dhara/tmdb`. The installed app carries a key of its own if it was built with one, and keeps none |
+| My List, history and positions once more, only if you named a sync folder | `dhara-sync-<a random name>.json.gz` in that folder |
 
 The app contacts the servers you enabled, an address you paste into
 "Play a URL", TMDB (only with a key; titles and years are sent) and
@@ -150,6 +155,47 @@ whether a newer version exists (the same kind of plain request, which does
 not even say which version you have) and tells you; it fetches and
 installs nothing unless you click for it.
 It contacts nothing else and writes no log.
+
+## On several PCs
+
+My List, the watch history and where you left each video can be the same
+on every PC you use Dhara on. It is off until you switch it on, and you
+need no account for it in the app.
+
+1. On each PC, have a program that keeps one folder the same on all of
+   them. OneDrive comes with Windows; Google Drive for desktop, Dropbox
+   and others do the same. It has to be installed and signed in on every
+   PC that is to take part, and it runs by itself in the background.
+2. Make a folder in it, say `Dhara`.
+3. In Dhara on each PC: Settings, **Sync between PCs**, **Choose
+   folder…**, and pick that folder.
+
+From then on each copy of Dhara writes one small file into the folder and
+reads the files of the others: when it starts, every five minutes, and a
+little after you watched something or changed My List. **Sync now** does
+it at once. Of two changes to the same thing the later one counts, so
+keep the PCs' clocks right. What you take out of the history or off the
+list on one PC goes on the others too.
+
+Good to know:
+
+- Dhara itself contacts nobody for this. It only reads and writes files
+  in that folder; your cloud program carries them. So how fast a change
+  arrives is up to that program, usually well under a minute.
+- **What you watched then lies in that folder**, in your cloud: the
+  addresses of the videos and when you watched them. Nothing else of the
+  app goes there: not the library, not your settings, not the server
+  list, no key. A video you played from a pasted address stays on its PC.
+- A title on another PC's list that this PC's library does not have yet
+  is put on the list once the library has it.
+- Every PC needs Dhara 1.3.0 or newer. An older Dhara cannot open a
+  library that a newer one has used.
+- A friend who uses Dhara needs none of this unless they want their own
+  list on several PCs of their own; they then use a folder in their own
+  cloud. Do not share one sync folder between two people, or their lists
+  and histories become one.
+- **Stop** switches it off on that PC. The file it wrote stays in the
+  folder; delete it there if you want it gone.
 
 ## Removing it
 

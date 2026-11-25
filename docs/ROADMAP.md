@@ -461,6 +461,29 @@ Done:
   Tried also with each library in an isolate of its own and on disk, as
   the app has it. (Removals and waiting titles, planned for this
   increment, were done in (2).)
+- **(5), 2026-11-26.** Version 1.3.0. The README (English and Bangla) has
+  "On several PCs": how to set it up, what then lies in the folder, and
+  what a friend needs (nothing). The manual test list has section 7: two
+  copies on one PC sharing a plain folder, then two real PCs.
+
+All five increments are done. What is left, and is the user's: to try it
+with a real cloud folder between two PCs (section 7 of
+`docs/manual-test.bn.md`). Every PC needs 1.3.0: a 1.2.0 does not open
+a library at schema version 7.
+
+Seen while this was built, and left as it is:
+
+- A copy that is uninstalled leaves its file in the folder, and the
+  others go on reading it. Nothing shows which file is whose, and
+  nothing removes one; it does no harm, and can be deleted by hand.
+- The settings and the source list do not travel.
+- A test copy (`DHARA_DATA_DIR`) keeps its settings in memory, so its
+  sync folder has to be picked again at every start.
+- What is watched goes out when the player is closed, not while a video
+  plays; an app closed within twenty seconds of that sends it at its next
+  start.
+- Two changes to one thing made on two PCs within the difference of
+  their clocks can end with the earlier one winning.
 
 ### 8. Design
 

@@ -174,6 +174,57 @@ installer ("Dhara Dev") দিয়ে।
 আসল release-এ একই ধাপ, শুধু `-TestDataDir` আর `-Version` ছাড়া, আসল key
 দিয়ে: README-র "নিজে build করা" অংশে লেখা আছে।
 
+## ৭. একাধিক PC-তে My List আর history
+
+আগে এক PC-তেই দুটো test copy দিয়ে দেখুন, তারপর দুটো আসল PC-তে।
+
+এক PC-তে, cloud ছাড়া:
+
+1. একটা খালি folder বানান, ধরুন `D:\tmp\dhara-sync`। দুটো test installer
+   বানানো যায় না (দুটোই "Dhara Test" নামে বসে), তাই একটা copy হবে test
+   installer আর অন্যটা `flutter run`:
+
+   ```powershell
+   pwsh tool/package.ps1 -SnapshotUrl "<Drive link>" -TestDataDir D:\tmp\dhara-pc-a
+   ```
+
+   ```powershell
+   flutter run -d windows --release --dart-define=DHARA_DATA_DIR=D:\tmp\dhara-pc-b
+   ```
+
+   দ্বিতীয়টার library খালি থাকবে যদি না তাকেও snapshot দেন; My List মেলাতে
+   দুই copy-তেই একই title থাকা লাগে, history-র জন্য লাগে না।
+2. দুই copy-তেই Settings, **Sync between PCs**, **Choose folder…**, তারপর
+   `D:\tmp\dhara-sync` বেছে দিন। (Test copy settings মনে রাখে না, তাই
+   প্রতিবার চালু করে folder আবার বেছে দিতে হয়; আসল app-এ একবারই।)
+3. Folder-এ দুটো file আসবে: `dhara-sync-dhara-….json.gz`। Settings-এ লেখা
+   থাকবে "Synced just now, with one other copy of Dhara."
+4. প্রথম copy-তে একটা film কয়েক মিনিট দেখে player বন্ধ করুন। আধা মিনিট পরে
+   দ্বিতীয় copy-তে **Sync now** চাপুন: History-তে film-টা আসবে, আর Play
+   চাপলে একই জায়গা থেকে চলবে।
+5. প্রথম copy-তে একটা title My List-এ দিন; আধা মিনিট পরে দ্বিতীয়টায় **Sync
+   now**: My List-এ title-টা আছে (দুই library-তেই title-টা থাকলে)।
+6. দ্বিতীয় copy-তে ওই title My List থেকে সরান আর History থেকে film-টা মুছুন;
+   আধা মিনিট পরে প্রথমটায় **Sync now**: দুটোই চলে গেছে, আর ফিরে আসে না।
+7. Folder-এ একটা অন্য file রাখুন (`notes.txt`): app সেটা ছোঁয় না।
+8. **Stop** চাপুন: Settings-এ "Off" লেখা, folder-এর file থেকে যায়।
+9. শেষে "Dhara Test" uninstall করুন আর `D:\tmp\dhara-pc-a`,
+   `D:\tmp\dhara-pc-b`, `D:\tmp\dhara-sync` মুছে দিন।
+
+দুটো আসল PC-তে:
+
+1. দুই PC-তেই OneDrive বা Google Drive for desktop চালু আর sign-in করা; তার
+   ভেতরে একটা `Dhara` folder বানান।
+2. দুই PC-তেই Dhara 1.3.0 বা তার পরের version; Settings থেকে ওই folder বেছে
+   দিন।
+3. এক PC-তে কিছু দেখে player বন্ধ করুন। এক-দুই মিনিটের মধ্যে অন্য PC-র
+   History আর Continue Watching-এ সেটা আসার কথা (cloud program যত দ্রুত
+   file আনে তার ওপর নির্ভর করে; তাড়া থাকলে **Sync now**)।
+4. Cloud program বন্ধ থাকলে বা folder না থাকলে Settings বলবে "The folder is
+   not there … tries again in a few minutes", কিছু হারাবে না।
+5. দুই PC-র ঘড়ি ঠিক আছে কি না দেখে নিন: ভুল ঘড়ির PC-র পুরোনো বদল নতুন
+   বদলকে হারিয়ে দিতে পারে।
+
 ## কিছু না মিললে
 
 কোন ধাপে কী দেখলেন লিখে রাখুন, আর player-এর সমস্যা হলে **I** panel-এ যা
