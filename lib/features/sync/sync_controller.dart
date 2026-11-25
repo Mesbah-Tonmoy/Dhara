@@ -33,8 +33,9 @@ enum SyncProblem {
 /// A sync reads the files other copies of the app wrote into the folder,
 /// merges them into the library (`SyncStore`), and writes this copy's own
 /// file there, if what it says has changed. It is done when the app has
-/// started, every few minutes after that, when the folder is named, and
-/// when the user asks. The app contacts nobody for it: it reads and writes
+/// started, every few minutes after that, a little while after something
+/// changed here ([soon]), when the folder is named, and when the user
+/// asks. The app contacts nobody for it: it reads and writes
 /// files in that one folder, and only files of the name a copy gives its
 /// own (`dhara-sync-<device>.json.gz`). Without a folder nothing is
 /// written anywhere.
@@ -72,6 +73,8 @@ class SyncController extends ChangeNotifier {
   Future<void>? _syncing;
   Timer? _first;
   Timer? _again;
+  Timer? _soon;
+  var _applying = false;
   SyncProblem? _problem;
   var _otherCopies = 0;
   var _waiting = 0;
@@ -117,6 +120,19 @@ class SyncController extends ChangeNotifier {
   }) {
     _first = Timer(first, () => unawaited(syncNow()));
     _again = Timer.periodic(every, (_) => unawaited(syncNow()));
+  }
+
+  /// Syncs in a little while: something changed on this PC (a video was
+  /// watched, a title was put on My List or taken off) that the other
+  /// copies should hear of before the next sync is due. Calls that come
+  /// while one is waiting change nothing, so that a row of changes makes
+  /// one sync; nor do the changes a merge itself makes count.
+  void soon({Duration after = const Duration(seconds: 20)}) {
+    if (_disposed || _applying || _soon != null || folder == null) return;
+    _soon = Timer(after, () {
+      _soon = null;
+      unawaited(syncNow());
+    });
   }
 
   /// Lets the user pick the sync folder, and syncs with it at once.
@@ -168,6 +184,7 @@ class SyncController extends ChangeNotifier {
     _disposed = true;
     _first?.cancel();
     _again?.cancel();
+    _soon?.cancel();
     super.dispose();
   }
 
@@ -236,7 +253,16 @@ class SyncController extends ChangeNotifier {
       _waiting = merged.merged.waiting;
       _refused = refused + merged.refused;
       await _settings.setInt(syncedAtKey, _clock().millisecondsSinceEpoch);
-      if (merged.merged.changedAnything && !_disposed) await _onMerged?.call();
+      if (merged.merged.changedAnything && !_disposed) {
+        // What the app reads again now changes its lists, which is no
+        // reason to sync once more.
+        _applying = true;
+        try {
+          await _onMerged?.call();
+        } finally {
+          _applying = false;
+        }
+      }
     } on FileSystemException {
       _problem = SyncProblem.notWritten;
     } on LibraryWorkException {
@@ -333,4 +359,8 @@ class SyncScope extends InheritedNotifier<SyncController> {
   /// whenever it changes.
   static SyncController? maybeOf(BuildContext context) =>
       context.dependOnInheritedWidgetOfExactType<SyncScope>()?.notifier;
+
+  /// The same, without rebuilding on changes (for event handlers).
+  static SyncController? maybeRead(BuildContext context) =>
+      context.getInheritedWidgetOfExactType<SyncScope>()?.notifier;
 }

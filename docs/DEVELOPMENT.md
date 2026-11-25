@@ -1841,8 +1841,11 @@ in two different orders end the same.
 ### Syncing with the folder
 
 `SyncController` (`lib/features/sync/sync_controller.dart`) does a sync
-ten seconds after the app started, every five minutes after that, when
-the folder is named, and on **Sync now**. Both builds have it. A sync:
+ten seconds after the app started, every five minutes after that, twenty
+seconds after something changed here (the player was closed, a title was
+put on My List or taken off, a video was taken out of the history: `soon`,
+which makes one sync of a row of changes), when the folder is named, and
+on **Sync now**. Both builds have it. A sync:
 
 1. lists the folder (no link is followed) and reads the regular files
    whose name is one a copy gives its file, none larger than 16 MB. Other
@@ -1868,9 +1871,9 @@ sync says so and tries again), remove anything, or write any other file.
 **Stop** forgets the folder and leaves the copy's file where it is: what
 it says still holds for the others.
 
-Since the last watching is written out at the next sync, up to five
-minutes of it are not in the folder yet when the app is closed; they go
-out at the next start.
+What is watched is written out when the player is closed, not while a
+video plays. If the app is closed within twenty seconds of that, or
+while a video plays, the last watching goes out at the next start.
 
 Settings, **Sync between PCs**, says where it stands (`syncStatus` in
 `sync_words.dart`): off and what switching it on means ("What you watched
@@ -1886,7 +1889,10 @@ time; removals travel; a file that says the same is not written again; a
 pasted address stays out of the file; other files in the folder are left
 alone; a file that only looks like a copy's (not gzip, or naming another
 copy than its file name) is counted and not taken; a folder that is not
-there is said and tried again; stopping leaves the file.
+there is said and tried again; stopping leaves the file; a row of changes
+makes one sync, a little later; and, with each library in a background
+isolate of its own and its file on disk as in the app, what one PC knows
+crosses to the other.
 
 ## Titles and metadata
 

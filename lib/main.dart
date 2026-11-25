@@ -191,6 +191,10 @@ Future<void> main() async {
       await Future.wait([history.load(), myList.load(), home.refresh()]);
     },
   );
+  // A title put on My List or taken off, a video taken out of the
+  // history: the other PCs hear of it soon, not only at the next round.
+  myList.addListener(sync.soon);
+  history.addListener(sync.soon);
   runApp(
     WindowScope(
       controller: window,

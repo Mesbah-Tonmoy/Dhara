@@ -455,6 +455,12 @@ Done:
   its two lines. Tried with two libraries sharing a folder on this PC, in
   the automated tests; **not tried:** a folder that a cloud program
   carries between two real PCs.
+- **(4), 2026-11-26.** What changes on a PC goes out twenty seconds
+  later, not only at the next round: when the player is closed, a title
+  is put on My List or taken off, or a video is taken out of the history.
+  Tried also with each library in an isolate of its own and on disk, as
+  the app has it. (Removals and waiting titles, planned for this
+  increment, were done in (2).)
 
 ### 8. Design
 

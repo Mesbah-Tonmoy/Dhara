@@ -79,11 +79,51 @@ class _Pc {
 
   Future<void> use() => sync.setFolder(folder.path);
 
+  /// The name this copy writes its file under, once it has synced.
+  String get device {
+    final number =
+        db.db
+                .select("SELECT value FROM marks WHERE name = 'sync_device'")
+                .single['value']
+            as int;
+    return 'dhara-${number.toRadixString(16).padLeft(16, '0')}';
+  }
+
   void close() {
     sync.dispose();
     db.close();
   }
 }
+
+// Work for the library in its own isolate has to be top-level.
+
+/// One film (by its TMDB id), watched and on My List.
+void _watchAndList(LibraryDb db, (String, int) given) {
+  final (url, tmdb) = given;
+  _addTitle(db, tmdb);
+  HistoryStore(
+    db,
+  ).record(url, positionMs: 600000, durationMs: 6000000, finished: false);
+  MyListStore(db).add(1);
+}
+
+void _addTitle(LibraryDb db, int tmdb) {
+  db.db
+    ..execute(
+      'INSERT INTO titles (id, kind, name, tmdb_id, added_at) '
+      "VALUES (1, 0, 'Vivarium', ?, 0)",
+      [tmdb],
+    )
+    ..execute(
+      'INSERT INTO title_keys (key, title, name) '
+      "VALUES ('m|vivarium|2019', 1, 'Vivarium')",
+    );
+}
+
+(List<String>, int) _whatIsThere(LibraryDb db, Object? _) => (
+  [for (final entry in HistoryStore(db).entries()) entry.url],
+  MyListStore(db).ids().length,
+);
 
 void main() {
   late Directory scratch;
@@ -99,9 +139,14 @@ void main() {
     b = _Pc(folder, firstTitle: 40);
   });
 
-  tearDown(() {
-    a.close();
-    b.close();
+  tearDown(() async {
+    // A sync that a timer started is let finish before the folder goes.
+    for (final pc in [a, b]) {
+      pc.sync.dispose();
+    }
+    await Future<void>.delayed(const Duration(milliseconds: 100));
+    a.db.close();
+    b.db.close();
     scratch.deleteSync(recursive: true);
   });
 
@@ -297,6 +342,101 @@ void main() {
         ).readAsBytesSync(),
         before,
       );
+    });
+  });
+
+  group('soon after something changed here', () {
+    test('it syncs once, however many changes came', () async {
+      await a.use();
+      await b.use();
+      final file = File(
+        '${folder.path}${Platform.pathSeparator}'
+        '${syncFileName(a.device)}',
+      );
+      final before = file.readAsBytesSync();
+
+      later();
+      a.watch(_film);
+      for (var change = 0; change < 5; change++) {
+        a.sync.soon(after: const Duration(milliseconds: 30));
+      }
+      expect(file.readAsBytesSync(), before, reason: 'not at once');
+      await Future<void>.delayed(const Duration(milliseconds: 200));
+
+      expect(file.readAsBytesSync(), isNot(before));
+      await b.sync.syncNow();
+      expect(b.watched, [_film]);
+    });
+
+    test(
+      'but not without a folder, and not for what a merge changed',
+      () async {
+        a.sync.soon(after: const Duration(milliseconds: 5));
+        await Future<void>.delayed(const Duration(milliseconds: 40));
+        expect(files(), isEmpty);
+
+        // B takes in what A wrote; reading its library again asks for a
+        // sync "soon", which is not one worth making.
+        a.watch(_film);
+        await a.use();
+        var askedWhileApplying = 0;
+        final c = _Pc(folder, firstTitle: 80);
+        addTearDown(c.close);
+        final picky = SyncController(
+          library: LocalLibrary(c.db),
+          settings: c.settings,
+          sources: SourceStore(starter: [testSource('films')]),
+          onMerged: () async => askedWhileApplying++,
+        );
+        addTearDown(picky.dispose);
+        picky.addListener(() {});
+        c.settings.values[SyncController.folderKey] = folder.path;
+        await picky.syncNow();
+        expect(askedWhileApplying, 1);
+        final synced = picky.syncedAt;
+        picky.soon(after: const Duration(milliseconds: 5));
+        await Future<void>.delayed(const Duration(milliseconds: 60));
+        // That one did sync (it was asked after the merge was over), and
+        // found nothing to take in.
+        expect(askedWhileApplying, 1);
+        expect(picky.syncedAt, isNotNull);
+        expect(synced, isNotNull);
+      },
+    );
+  });
+
+  group('with the library in its own isolate, on disk', () {
+    test('what a PC knows crosses to the library and back', () async {
+      Future<(LibraryIsolate, SyncController)> pc(String name) async {
+        final path = '${scratch.path}${Platform.pathSeparator}$name.db';
+        final library = await LibraryIsolate.spawn(path: path);
+        final sync = SyncController(
+          library: library,
+          settings: MemoryKeyValueStore(),
+          sources: SourceStore(starter: [testSource('films')]),
+        );
+        addTearDown(() async {
+          sync.dispose();
+          await library.close();
+        });
+        return (library, sync);
+      }
+
+      final (first, firstSync) = await pc('first');
+      final (second, secondSync) = await pc('second');
+      await first.run(_watchAndList, (_film, 458723));
+      await second.run(_addTitle, 458723);
+
+      await firstSync.setFolder(folder.path);
+      await secondSync.setFolder(folder.path);
+      expect(firstSync.problem, isNull);
+      expect(secondSync.problem, isNull);
+      expect(secondSync.otherCopies, 1);
+      expect(files(), hasLength(2));
+
+      final (watched, listed) = await second.run(_whatIsThere, null);
+      expect(watched, [_film]);
+      expect(listed, 1);
     });
   });
 

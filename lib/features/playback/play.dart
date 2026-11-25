@@ -8,6 +8,7 @@ import 'package:dhara/features/playback/copy_choice.dart';
 import 'package:dhara/features/playback/smart_start.dart';
 import 'package:dhara/features/player/player_screen.dart';
 import 'package:dhara/features/sources/source_store.dart';
+import 'package:dhara/features/sync/sync_controller.dart';
 import 'package:dhara/widgets/toast.dart';
 import 'package:flutter/material.dart';
 
@@ -30,13 +31,16 @@ String playLabel(String name, TitleCopy copy, {int? year}) {
 
 /// Opens the player above the shell for [entries], in order, and completes
 /// when it is closed again. Home's Continue Watching row is read again
-/// then, since something was watched.
+/// then, since something was watched, and the user's other PCs hear of it
+/// soon, if a sync folder is named.
 Future<void> openPlayer(BuildContext context, List<PlayEntry> entries) async {
   final home = HomeScope.maybeRead(context);
+  final sync = SyncScope.maybeRead(context);
   await Navigator.of(context, rootNavigator: true).push(
     MaterialPageRoute<void>(builder: (_) => PlayerScreen(entries: entries)),
   );
   unawaited(home?.refreshContinueWatching());
+  sync?.soon();
 }
 
 /// The copies the same video as [copy] can be played from: [copy] first,
