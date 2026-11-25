@@ -23,6 +23,7 @@ import 'package:dhara/features/sources/source.dart';
 import 'package:dhara/features/sources/source_store.dart';
 import 'package:dhara/features/sources/source_test_controller.dart';
 import 'package:dhara/features/sources/source_tester.dart';
+import 'package:dhara/features/sync/sync_controller.dart';
 import 'package:dhara/features/update/update_controller.dart';
 import 'package:flutter/widgets.dart';
 
@@ -37,6 +38,8 @@ import 'package:flutter/widgets.dart';
 /// be. It is a development build, which has every page; without [devTools]
 /// it is a production build, whose first start is [firstStart] if it is to
 /// have one, and which asks for updates with [updates] if it is to.
+/// [sync] is what syncs with a folder; without it, one that has no folder
+/// and whose folder picker picks nothing.
 ({Widget app, SourceStore sources}) testApp({
   List<Source> sources = const [],
   WindowController? window,
@@ -47,6 +50,7 @@ import 'package:flutter/widgets.dart';
   bool devTools = true,
   FirstStartController? firstStart,
   UpdateController? updates,
+  SyncController? sync,
 }) {
   final store = SourceStore(starter: sources);
   final library = LocalLibrary(db ?? LibraryDb.inMemory());
@@ -97,6 +101,14 @@ import 'package:flutter/widgets.dart';
     devTools: devTools,
     firstStart: firstStart,
     updates: updates,
+    sync:
+        sync ??
+        SyncController(
+          library: library,
+          settings: MemoryKeyValueStore(),
+          sources: store,
+          pickFolder: () async => null,
+        ),
   );
   return (
     app: window == null ? app : WindowScope(controller: window, child: app),

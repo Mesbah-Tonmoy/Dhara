@@ -38,6 +38,7 @@ import 'package:dhara/features/sources/source_store.dart';
 import 'package:dhara/features/sources/source_test_controller.dart';
 import 'package:dhara/features/sources/source_tester.dart';
 import 'package:dhara/features/sources/starter_sources.dart';
+import 'package:dhara/features/sync/sync_controller.dart';
 import 'package:dhara/features/update/installer_fetcher.dart';
 import 'package:dhara/features/update/installer_launcher.dart';
 import 'package:dhara/features/update/update_checker.dart';
@@ -172,6 +173,24 @@ Future<void> main() async {
   // stand-in for this run they stay in the settings file, where they were.
   final resumeStore = ResumeStore(librarySaved ? library : null);
   await resumeStore.load(legacy: store);
+  final history = HistoryController(
+    library: library,
+    titles: titles,
+    resume: resumeStore,
+    home: home,
+  );
+  // My List and the history are kept the same on the user's PCs if they
+  // name a folder for it; until then this does nothing. After a merge,
+  // what the app holds of them in memory is read again.
+  final sync = SyncController(
+    library: library,
+    settings: store,
+    sources: sources,
+    onMerged: () async {
+      await resumeStore.reload();
+      await Future.wait([history.load(), myList.load(), home.refresh()]);
+    },
+  );
   runApp(
     WindowScope(
       controller: window,
@@ -191,15 +210,11 @@ Future<void> main() async {
         myList: myList,
         // Asked when Search is first used; follows Home after that.
         browse: BrowseController(library: library, titles: titles, home: home),
-        history: HistoryController(
-          library: library,
-          titles: titles,
-          resume: resumeStore,
-          home: home,
-        ),
+        history: history,
         filmDetails: filmDetails,
         firstStart: firstStart,
         updates: updates,
+        sync: sync,
         // The page that writes the library out, and reads one in for a
         // try, is a development build's.
         snapshots: _devTools
@@ -228,6 +243,7 @@ Future<void> main() async {
   final madeReady = firstStart?.start();
   // Once a day at most, and not before the app has settled.
   updates?.start();
+  sync.start();
   // Notice enabled servers that died since they were last tested.
   unawaited(sourceTests.retestEnabledIfStale());
   unawaited(_keepIndexFresh(index, madeReady));

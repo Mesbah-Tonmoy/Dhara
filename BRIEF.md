@@ -199,6 +199,7 @@ Each phase is split into small increments, each with its own commit message (sec
 - Escape all server strings in the UI, and use parameterised SQL only.
 - A snapshot is untrusted input like a server's answer: it is parsed strictly, and a video's or folder's address is taken only if it lies on a server of the source list.
 - An update notice is untrusted input like a server's answer: it is parsed strictly and believed only if its signature fits the public key built into the app. The installer's address is taken only if it is https and on the host of the update address.
+- A sync file is untrusted input like a server's answer: it is parsed strictly, and a video's address is taken only if it lies on a server of the source list.
 
 **Files**
 
@@ -214,6 +215,7 @@ Each phase is split into small increments, each with its own commit message (sec
 **Privacy**
 
 - No telemetry, analytics or crash upload. Logs stay local, rotate, and contain no secrets.
+- If the user names a sync folder, the app writes My List, the watch history and playback positions to one file of its own there and reads the files its other copies wrote there. It contacts nobody for this, and writes that file nowhere else.
 
 **Least privilege**
 

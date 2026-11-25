@@ -448,6 +448,13 @@ Done:
   own to wait in: the other copy's file stays in the folder and is read
   again. The file lost its list of positions: a history entry says where
   its video was left. Nothing in the app calls any of it yet.
+- **(3), 2026-11-26.** Syncing itself (`SyncController`): Settings has
+  **Sync between PCs**, where a folder is picked; the app then merges
+  what lies there and writes its own file, when it has started, every
+  five minutes, and on **Sync now**. Both builds have it. The brief has
+  its two lines. Tried with two libraries sharing a folder on this PC, in
+  the automated tests; **not tried:** a folder that a cloud program
+  carries between two real PCs.
 
 ### 8. Design
 

@@ -299,6 +299,9 @@ void main() {
           'lib/features/sources/source_test_controller.dart',
           'lib/features/sources/ui/server_discovery_screen.dart',
           'lib/features/sources/ui/source_list_files.dart',
+          // Reads the files copies of the app wrote into the sync folder
+          // the user named, and writes this copy's own there.
+          'lib/features/sync/sync_controller.dart',
           // For gzip alone: a sync file is packed.
           'lib/features/sync/sync_file.dart',
           // Saves the installer of a newer version in the app's own
@@ -313,6 +316,53 @@ void main() {
             'A new file that imports dart:io can read and write files: look '
             'at what it does with names that come from a server, then add '
             'it here.',
+      );
+    });
+
+    test('syncing writes one file, of this copy\'s own name, into the '
+        'folder the user named, and reads only files of such a name', () {
+      const controllerFile = 'lib/features/sync/sync_controller.dart';
+      // Files are touched in one place of the sync code.
+      expect(
+        {
+          for (final hit in _hits([
+            for (final file in lib)
+              if (file.path.startsWith('lib/features/sync/')) file,
+          ], RegExp(r'\b(File|Directory)\(')))
+            hit.file,
+        },
+        {controllerFile},
+      );
+      final controller = File(controllerFile).readAsStringSync();
+      // What is written: this copy's file, under a part name first.
+      expect(
+        RegExp(r'\bFile\(').allMatches(controller),
+        hasLength(1),
+        reason: 'the one file that is written',
+      );
+      expect(controller, contains(r"File('$path$separator$ownName.tmp')"));
+      expect(controller, contains(r"part.rename('$path$separator$ownName')"));
+      expect(controller, contains('final ownName = syncFileName(device);'));
+      // What is read: regular files a copy could have written, and no
+      // link is followed out of the folder.
+      expect(controller, contains('directory.list(followLinks: false)'));
+      expect(controller, contains('if (entry is! File) continue;'));
+      expect(controller, contains('if (copy == null) continue;'));
+      // Nothing is removed there, and nothing is made but that file.
+      expect(
+        _hits([
+          for (final file in lib)
+            if (file.path.startsWith('lib/features/sync/')) file,
+        ], RegExp(r'\.(delete|deleteSync|create|createSync)\(')),
+        isEmpty,
+      );
+      // One thing syncs, and it is the app's.
+      expect(
+        _hits(
+          lib,
+          RegExp(r'\bSyncController\('),
+        ).map((hit) => hit.file).toSet(),
+        {controllerFile, 'lib/main.dart'},
       );
     });
 

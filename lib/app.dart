@@ -18,6 +18,7 @@ import 'package:dhara/features/player/resume_store.dart';
 import 'package:dhara/features/snapshot/first_start_controller.dart';
 import 'package:dhara/features/snapshot/snapshot_controller.dart';
 import 'package:dhara/features/sources/source_test_controller.dart';
+import 'package:dhara/features/sync/sync_controller.dart';
 import 'package:dhara/features/update/update_controller.dart';
 import 'package:dhara/shell/app_shell.dart';
 import 'package:dhara/shell/page_keys.dart';
@@ -48,6 +49,7 @@ class DharaApp extends StatelessWidget {
     this.snapshots,
     this.firstStart,
     this.updates,
+    this.sync,
     this.images,
     this.newCopyProber,
     this.mediaSessions,
@@ -86,6 +88,10 @@ class DharaApp extends StatelessWidget {
   /// given the means has one; without it, nothing asks.
   final UpdateController? updates;
 
+  /// Keeps My List and the history the same on the user's PCs, through
+  /// a folder they name; without it, nothing does.
+  final SyncController? sync;
+
   /// Where posters are kept; without it, placeholders are shown.
   final RemoteImageStore? images;
 
@@ -103,6 +109,7 @@ class DharaApp extends StatelessWidget {
     final snapshots = this.snapshots;
     final firstStart = this.firstStart;
     final updates = this.updates;
+    final sync = this.sync;
     Widget app = MaterialApp(
       title: 'Dhara',
       debugShowCheckedModeBanner: false,
@@ -151,6 +158,7 @@ class DharaApp extends StatelessWidget {
         (child) => FirstStartScope(controller: firstStart, child: child),
       if (updates != null)
         (child) => UpdateScope(controller: updates, child: child),
+      if (sync != null) (child) => SyncScope(controller: sync, child: child),
     ]) {
       app = scope(app);
     }

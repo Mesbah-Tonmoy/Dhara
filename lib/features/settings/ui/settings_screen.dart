@@ -5,6 +5,8 @@ import 'package:dhara/core/settings/settings_controller.dart';
 import 'package:dhara/features/metadata/tmdb_key.dart';
 import 'package:dhara/features/my_list/ui/lists_screen.dart';
 import 'package:dhara/features/player/widgets/seek_step_panel.dart';
+import 'package:dhara/features/sync/sync_controller.dart';
+import 'package:dhara/features/sync/sync_words.dart';
 import 'package:dhara/features/update/ui/update_dialog.dart';
 import 'package:dhara/features/update/update_controller.dart';
 import 'package:dhara/features/update/update_words.dart';
@@ -29,6 +31,9 @@ enum SettingsGroup {
   /// development build has.
   library('Library and metadata', devOnly: true),
   sources('Sources'),
+
+  /// My List and the history on the user's other PCs.
+  sync('Sync between PCs'),
   privacy('Privacy and security'),
   about('About');
 
@@ -77,6 +82,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     final tmdbKey = TmdbKeyScope.of(context);
     // A production build that can ask for updates has one.
     final updates = UpdateScope.maybeOf(context);
+    final sync = SyncScope.maybeOf(context);
 
     Widget group(SettingsGroup group, List<Widget> rows) => Padding(
       key: _anchors[group],
@@ -379,6 +385,60 @@ class _SettingsScreenState extends State<SettingsScreen> {
           ),
         ),
       ]),
+      if (sync != null)
+        group(SettingsGroup.sync, [
+          _SetRow(
+            key: const Key('set-sync'),
+            label: 'Sync folder',
+            hint: syncStatus(
+              folder: sync.folder,
+              syncing: sync.isSyncing,
+              problem: sync.problem,
+              syncedAt: sync.syncedAt,
+              now: DateTime.now(),
+              otherCopies: sync.otherCopies,
+              waiting: sync.waiting,
+              refused: sync.refused,
+            ),
+            control: sync.folder == null
+                ? DharaButton(
+                    key: const Key('set-sync-choose'),
+                    label: 'Choose folder…',
+                    icon: DharaIcons.importFile,
+                    small: true,
+                    onPressed: () => unawaited(sync.chooseFolder()),
+                  )
+                : Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      DharaButton(
+                        key: const Key('set-sync-now'),
+                        label: 'Sync now',
+                        icon: DharaIcons.refresh,
+                        small: true,
+                        onPressed: sync.isSyncing
+                            ? null
+                            : () => unawaited(sync.syncNow()),
+                      ),
+                      const SizedBox(width: DharaSpace.s2),
+                      DharaButton(
+                        key: const Key('set-sync-choose'),
+                        label: 'Change…',
+                        small: true,
+                        onPressed: () => unawaited(sync.chooseFolder()),
+                      ),
+                      const SizedBox(width: DharaSpace.s2),
+                      DharaButton(
+                        key: const Key('set-sync-stop'),
+                        label: 'Stop',
+                        small: true,
+                        danger: true,
+                        onPressed: () => unawaited(sync.setFolder(null)),
+                      ),
+                    ],
+                  ),
+          ),
+        ]),
       group(SettingsGroup.privacy, [
         const _SetRow(
           label: 'Telemetry',
@@ -530,7 +590,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
                             child: _Nav(
                               groups: [
                                 for (final group in SettingsGroup.values)
-                                  if (shell.devTools || !group.devOnly) group,
+                                  if ((shell.devTools || !group.devOnly) &&
+                                      (sync != null ||
+                                          group != SettingsGroup.sync))
+                                    group,
                               ],
                               onShow: _show,
                             ),

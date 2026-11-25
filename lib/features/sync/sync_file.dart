@@ -96,6 +96,43 @@ class SyncFile {
   final List<SyncedListing> myList;
 }
 
+/// Whether two files say the same, whenever each was written: then the
+/// one that lies in the folder need not be written again.
+bool saysTheSame(SyncFile a, SyncFile b) {
+  if (a.device != b.device ||
+      a.historyClearedAt != b.historyClearedAt ||
+      a.history.length != b.history.length ||
+      a.myList.length != b.myList.length) {
+    return false;
+  }
+  for (var at = 0; at < a.history.length; at++) {
+    final one = a.history[at];
+    final other = b.history[at];
+    if (one.url != other.url ||
+        one.at != other.at ||
+        one.gone != other.gone ||
+        one.positionMs != other.positionMs ||
+        one.durationMs != other.durationMs ||
+        one.finished != other.finished) {
+      return false;
+    }
+  }
+  for (var at = 0; at < a.myList.length; at++) {
+    final one = a.myList[at];
+    final other = b.myList[at];
+    if (one.at != other.at ||
+        one.gone != other.gone ||
+        one.title.kind != other.title.kind ||
+        one.title.tmdbId != other.title.tmdbId ||
+        one.title.name != other.title.name ||
+        one.title.year != other.title.year ||
+        one.title.keys.join('\n') != other.title.keys.join('\n')) {
+      return false;
+    }
+  }
+  return true;
+}
+
 /// The name of the file the copy called [device] writes.
 String syncFileName(String device) => 'dhara-sync-$device.json.gz';
 

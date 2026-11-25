@@ -24,7 +24,7 @@ The full project brief lives in [BRIEF.md](../BRIEF.md) (mirrored in
 | 8. Packaging, security review and docs | Done: the app was gone through against section 7 of the brief ([security-review.md](security-review.md)), there is a per-user installer with a checksum (see [Installer](#installer)), and the README is there in English and Bangla, with how to keep the player up to date and a list of what to try by hand ([manual-test.bn.md](manual-test.bn.md)). On 2026-11-18 the libmpv of 2023 was replaced by a current build (see [Player hardening](#player-hardening)). **Not yet tried:** the installer on a PC without the Visual C++ runtime, an update over an older version, and the newer libmpv on real BDIX servers. The installer is to be made again after the PC it was built on is reset |
 | 9 | Not started |
 | Production build (version 1.1.0, 2026-11-24) | Done: one code, two builds. The installer holds the production build, which fills its library by itself on its first start (a snapshot fetched from the address it was built with, or one that came in the installer), finds the servers that answer, carries a TMDB key if it was built with one, looks titles up and reads the servers again by itself. Tried with real builds, with test installers the script made and with the user's snapshot on Google Drive; see [The first start of a production build](#the-first-start-of-a-production-build). **Not yet tried:** an installer run on a second PC, a build with a real TMDB key (none was used: the PC is to be set up anew first), and matching in a production build against TMDB itself |
-| The user's data on several PCs | Under way since 2026-11-26: the file the copies will hand each other is defined and read strictly, a copy can write out what it knows and merge in what others wrote (the library database is at schema version 7 for it); see [The user's data on several PCs](#the-users-data-on-several-pcs). Nothing is synced yet |
+| The user's data on several PCs | Under way since 2026-11-26: with a sync folder named in Settings, My List, the watch history and where videos were left are merged with what other copies of the app wrote there, and written out for them (the library database is at schema version 7 for it); see [The user's data on several PCs](#the-users-data-on-several-pcs). **Not yet tried:** a folder that a cloud program carries between two real PCs |
 | Updates from inside the app (version 1.2.0, 2026-11-25) | Done in code and in automated tests: a production build that was given an address and a key asks once a day whether a newer version exists and says so; on a click it fetches the installer, checks it against the signed notice, starts it and closes; see [Updates from inside the app](#updates-from-inside-the-app). How to make such a release is in the [README](../README.md#building-it), and what to try by hand in [manual-test.bn.md](manual-test.bn.md). **Not yet tried:** any of it in a real build against a real address (it needs a notice and an installer put on a host, and a key, which are the user's to make), an update over an older version, and whether Google Drive hands an `.exe` to a program as it does the snapshot |
 
 ## Prerequisites (Windows)
@@ -623,6 +623,9 @@ Every control does something and is saved as it is changed
   Back leads from them to Settings. They also stand at the foot of the
   rail. See [Development and production builds](#development-and-production-builds).
 - **Sources:** the way to Server Discovery.
+- **Sync between PCs:** the sync folder, where it stands, **Sync now**,
+  **Change…** and **Stop**
+  (see [The user's data on several PCs](#the-users-data-on-several-pcs)).
 - **Privacy and security:** what the app never does, "Clear history",
   and, in a production build that can ask for updates, what it knows
   about them with **Check now** and, when there is one, **Install…**
@@ -1720,9 +1723,12 @@ and what Windows SmartScreen does.
 ## The user's data on several PCs
 
 Under way since 2026-11-26; the plan and what is done are in
-[ROADMAP.md](ROADMAP.md), point 7. **Nothing is synced yet**: what is
-there so far is the file the copies of the app will hand each other, and
-the writing out and merging in, which nothing in the app calls yet.
+[ROADMAP.md](ROADMAP.md), point 7. With a **sync folder** named in
+Settings, My List, the watch history and where videos were left are the
+same on every PC whose copy of the app uses that folder. The app contacts
+nobody for it: it reads and writes files in the folder, and what carries
+the folder from PC to PC is a program of the user's own (OneDrive, Google
+Drive for desktop, another). Without a folder nothing is written anywhere.
 
 ### The sync file
 
@@ -1831,6 +1837,56 @@ off and a cleared history stay out and do not come back from the other
 side; watched or listed again later, they are back on both; a title the
 other library lacks waits and is found once it is there; three PCs merged
 in two different orders end the same.
+
+### Syncing with the folder
+
+`SyncController` (`lib/features/sync/sync_controller.dart`) does a sync
+ten seconds after the app started, every five minutes after that, when
+the folder is named, and on **Sync now**. Both builds have it. A sync:
+
+1. lists the folder (no link is followed) and reads the regular files
+   whose name is one a copy gives its file, none larger than 16 MB. Other
+   files and folders there are not looked at;
+2. hands the bytes to the library isolate, which reads each as untrusted
+   input and takes it only if the copy it names is the one its file name
+   names, then merges them;
+3. has the library write out what this copy knows now, and, **only if
+   that differs** from the copy's file as it lies in the folder, writes it:
+   under `.tmp` first, then renamed, so nobody reads half a file. A copy
+   that has nothing new leaves its file alone, and the cloud program has
+   nothing to carry;
+4. if the merge changed anything, has the app read again what it holds
+   in memory: positions, history, My List, Home.
+
+The copy's name (`dhara-<16 hex digits>`) is made up at random the first
+time and kept with the library (`marks`, `sync_device`), so a library has
+one name whatever becomes of the settings. The folder is a setting of
+the PC (`sync.folder`).
+
+What the app does not do there: make the folder (if it is not there, the
+sync says so and tries again), remove anything, or write any other file.
+**Stop** forgets the folder and leaves the copy's file where it is: what
+it says still holds for the others.
+
+Since the last watching is written out at the next sync, up to five
+minutes of it are not in the folder yet when the app is closed; they go
+out at the next start.
+
+Settings, **Sync between PCs**, says where it stands (`syncStatus` in
+`sync_words.dart`): off and what switching it on means ("What you watched
+then lies in that folder"); the folder, when it was last synced and with
+how many other copies; titles that wait; files that could not be read;
+or what is wrong (the folder is not there, it cannot be written), each
+with "tries again in a few minutes".
+
+Tested (`test/features/sync/sync_controller_test.dart`) with two
+controllers, each with a library and settings of its own, sharing a real
+folder on disk: what one knows reaches the other and comes back no second
+time; removals travel; a file that says the same is not written again; a
+pasted address stays out of the file; other files in the folder are left
+alone; a file that only looks like a copy's (not gzip, or naming another
+copy than its file name) is counted and not taken; a folder that is not
+there is said and tried again; stopping leaves the file.
 
 ## Titles and metadata
 

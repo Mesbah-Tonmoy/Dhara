@@ -2,9 +2,13 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:dhara/core/app_info.dart';
+import 'package:dhara/core/db/library_db.dart';
+import 'package:dhara/core/db/library_isolate.dart';
 import 'package:dhara/core/settings/key_value_store.dart';
 import 'package:dhara/core/settings/settings_controller.dart';
 import 'package:dhara/features/settings/ui/settings_screen.dart';
+import 'package:dhara/features/sources/source_store.dart';
+import 'package:dhara/features/sync/sync_controller.dart';
 import 'package:dhara/features/update/update_checker.dart';
 import 'package:dhara/features/update/update_controller.dart';
 import 'package:dhara/features/update/update_notice.dart';
@@ -26,13 +30,19 @@ Future<void> _boot(
   KeyValueStore store, {
   bool devTools = true,
   UpdateController? updates,
+  SyncController? sync,
 }) async {
   tester.view
     ..physicalSize = const Size(1280, 720)
     ..devicePixelRatio = 1;
   addTearDown(tester.view.reset);
   await tester.pumpWidget(
-    testApp(settings: store, devTools: devTools, updates: updates).app,
+    testApp(
+      settings: store,
+      devTools: devTools,
+      updates: updates,
+      sync: sync,
+    ).app,
   );
   await tester.pumpAndSettle();
   await tester.tap(find.byKey(const Key('rail-settings')));
@@ -211,6 +221,107 @@ void main() {
       gate.complete();
       await tester.pumpAndSettle();
       expect(hint(tester), contains('not signed by whoever made this copy'));
+    });
+  });
+
+  group('sync between PCs', () {
+    String hint(WidgetTester tester) => tester
+        .widgetList<Text>(
+          find.descendant(
+            of: find.byKey(const Key('set-sync'), skipOffstage: false),
+            matching: find.byType(Text, skipOffstage: false),
+          ),
+        )
+        .map((text) => text.data)
+        .join(' | ');
+
+    /// What syncs, with a folder picker that gives [picks] and notes that
+    /// it was asked. It is never told to sync here: that reads files.
+    (SyncController, List<int>) syncer(
+      KeyValueStore settings, {
+      String? picks,
+    }) {
+      final asked = <int>[];
+      final db = LibraryDb.inMemory();
+      addTearDown(db.close);
+      final sync = SyncController(
+        library: LocalLibrary(db),
+        settings: settings,
+        sources: SourceStore(starter: const []),
+        pickFolder: () async {
+          asked.add(1);
+          return picks;
+        },
+      );
+      addTearDown(sync.dispose);
+      return (sync, asked);
+    }
+
+    testWidgets('is off until a folder is named, and says what it would '
+        'mean', (tester) async {
+      final (sync, asked) = syncer(MemoryKeyValueStore());
+      await _boot(tester, MemoryKeyValueStore(), sync: sync);
+
+      expect(hint(tester), contains('Off. Name a folder'));
+      expect(
+        hint(tester),
+        contains('What you watched then lies in that folder.'),
+      );
+      expect(
+        find.byKey(const Key('set-sync-now'), skipOffstage: false),
+        findsNothing,
+      );
+      expect(
+        find.byKey(const Key('set-sync-stop'), skipOffstage: false),
+        findsNothing,
+      );
+
+      // The picker is opened; picking nothing leaves it off.
+      await _tap(tester, find.byKey(const Key('set-sync-choose')));
+      expect(asked, hasLength(1));
+      expect(sync.folder, isNull);
+      expect(hint(tester), contains('Off.'));
+    });
+
+    testWidgets('with a folder it says where, and Stop switches it off', (
+      tester,
+    ) async {
+      final settings = MemoryKeyValueStore({
+        SyncController.folderKey: r'G:\My Drive\Dhara',
+      });
+      final (sync, _) = syncer(settings);
+      await _boot(tester, MemoryKeyValueStore(), sync: sync);
+
+      expect(hint(tester), contains(r'G:\My Drive\Dhara. Not synced yet.'));
+      for (final key in const [
+        'set-sync-now',
+        'set-sync-choose',
+        'set-sync-stop',
+      ]) {
+        expect(find.byKey(Key(key), skipOffstage: false), findsOneWidget);
+      }
+
+      await _tap(tester, find.byKey(const Key('set-sync-stop')));
+      expect(sync.folder, isNull);
+      expect(settings.getString(SyncController.folderKey), isNull);
+      expect(hint(tester), contains('Off.'));
+      expect(
+        find.byKey(const Key('set-sync-stop'), skipOffstage: false),
+        findsNothing,
+      );
+    });
+
+    testWidgets('both builds have it, in the page and in the list beside '
+        'it', (tester) async {
+      for (final devTools in [true, false]) {
+        await _boot(tester, MemoryKeyValueStore(), devTools: devTools);
+        expect(
+          find.byKey(const Key('settings-group-sync'), skipOffstage: false),
+          findsOneWidget,
+        );
+        expect(find.byKey(const Key('settings-nav-sync')), findsOneWidget);
+        await tester.pumpWidget(const SizedBox());
+      }
     });
   });
 
