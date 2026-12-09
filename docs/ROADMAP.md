@@ -437,6 +437,11 @@ Done:
   every container, so the player is also told which one reader to read a
   saved file with (see "Is it a video" in DEVELOPMENT.md). Nothing is
   fetched or played from the disk yet.
+- **(2), 2026-12-10.** `SafeHttpClient.download` can go on where a
+  download broke off: it asks for the rest on the condition that the
+  file is still the same (`Range` with `If-Range`), writes a rest only
+  if it is the one asked for, and starts again otherwise. The brief has
+  its line under Network. Nothing calls it for a video yet.
 
 ### 7. The user's data on several PCs
 

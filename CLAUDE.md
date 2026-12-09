@@ -189,6 +189,7 @@ Each phase is split into small increments, each with its own commit message (sec
 - The app only contacts enabled sources, plus TMDB and AniList over HTTPS.
 - A production build also fetches the library snapshot from the one https address built into it, without cookies, with a size limit, and sends nothing about the user or the library. On its first start it tests the servers of the starter list (their listed URLs only) and enables the ones it can read.
 - A production build that was given an update address also asks that one https address, at most once a day and when the user asks, whether a newer version exists, and on the user's click fetches the installer from the same host: without cookies, with a size limit, and sending nothing about the user, the library or the installed version.
+- A download comes from an enabled source through the same client as every other request (same redirect rule, no cookies), takes no more than the length the server gave, and gives up when nothing arrives for a while. A broken download goes on where it stopped only if the server says the file is still the same; otherwise it starts again. Downloads run only while the app is open.
 - Only `http`/`https` schemes are allowed. Never use `file://` or other schemes coming from server responses.
 - Redirects are allowed only to the same host or another configured source, and are capped.
 - Every request has a timeout and a size limit.

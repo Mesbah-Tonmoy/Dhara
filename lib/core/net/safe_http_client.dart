@@ -36,6 +36,26 @@ class SafeHttpException implements Exception {
   String toString() => 'SafeHttpException(${failure.name}): $message';
 }
 
+/// What is known of a download that may be taken up again after it broke
+/// off (see [SafeHttpClient.download]).
+class ResumeFrom {
+  const ResumeFrom({this.length = 0, this.validator, this.total});
+
+  /// A download that starts now, and may be taken up again later.
+  static const start = ResumeFrom();
+
+  /// How many bytes of the file are on the disk and good.
+  final int length;
+
+  /// What the server called the file as it was when those bytes came
+  /// ([SafeHttpResponse.validator]). Without it nothing can say that the
+  /// file is still the same, and the download starts again.
+  final String? validator;
+
+  /// How long the server said the whole file is, if it did.
+  final int? total;
+}
+
 /// A complete response: the body has been read, within the size limit.
 class SafeHttpResponse {
   SafeHttpResponse._({
@@ -45,8 +65,31 @@ class SafeHttpResponse {
     required this.bodyBytes,
     required Map<String, String> headers,
     required String? charset,
+    this.savedFrom,
+    this.totalBytes,
   })  : _headers = headers,
         _charset = charset;
+
+  /// After [SafeHttpClient.download]: where in the file the body was
+  /// written from. 0 if the whole file came, from its start; more if a
+  /// broken download was gone on with from there; `null` if nothing was
+  /// written (the server answered with something else than the file).
+  final int? savedFrom;
+
+  /// After [SafeHttpClient.download]: how long the whole file is, if the
+  /// server said.
+  final int? totalBytes;
+
+  /// What the server calls this version of the file, to ask later for the
+  /// rest of exactly this one: its `ETag`, unless that is a weak one (which
+  /// may stay the same while bytes change), or else its `Last-Modified`.
+  /// `null` if it gave neither.
+  String? get validator {
+    final tag = header(HttpHeaders.etagHeader)?.trim() ?? '';
+    if (tag.isNotEmpty && !tag.startsWith('W/')) return tag;
+    final modified = header(HttpHeaders.lastModifiedHeader)?.trim() ?? '';
+    return modified.isEmpty ? null : modified;
+  }
 
   /// The URL that answered, after any redirects.
   final Uri url;
@@ -165,7 +208,28 @@ class SafeHttpClient {
   ///
   /// After a [SafeHttpException], or a [FileSystemException] if the file
   /// cannot be written, the file may hold a part of the body: the caller
-  /// removes it.
+  /// removes it, or keeps it to go on from.
+  ///
+  /// **Taking a download up again.** With [resume] the download is one
+  /// that can go on after it broke off. The server is asked not to pack
+  /// the file, so that its bytes can be counted. If [resume] names a
+  /// length and a validator and [file] holds at least that much, the
+  /// server is asked for the rest only (`Range`), and only if the file is
+  /// still the one the validator names (`If-Range`):
+  ///
+  /// - "206" with exactly that rest: [file] is cut to that length and the
+  ///   rest is written behind it. [SafeHttpResponse.savedFrom] is the
+  ///   length gone on from.
+  /// - "200": the file changed on the server, or the server knows no
+  ///   ranges. It comes whole and replaces what [file] held;
+  ///   [SafeHttpResponse.savedFrom] is 0.
+  /// - anything else, or a rest that is not the one asked for (another
+  ///   place in the file, another length of the whole than
+  ///   [ResumeFrom.total], a packed body): [file] is not touched and
+  ///   [SafeHttpResponse.savedFrom] is `null`.
+  ///
+  /// [maxBytes] is for the whole file, and [onProgress] hears how much of
+  /// the whole file is on the disk.
   Future<SafeHttpResponse> download(
     Uri url,
     File file, {
@@ -174,6 +238,7 @@ class SafeHttpClient {
     Duration timeout = const Duration(hours: 1),
     Duration stallTimeout = const Duration(seconds: 30),
     void Function(int received, int? total)? onProgress,
+    ResumeFrom? resume,
   }) =>
       _send(
         'GET',
@@ -182,7 +247,7 @@ class SafeHttpClient {
         null,
         timeout,
         maxBytes,
-        save: _Save(file, stallTimeout, onProgress),
+        save: _Save(file, stallTimeout, onProgress, resume),
       );
 
   /// Drops every connection, including requests still running.
@@ -238,6 +303,26 @@ class SafeHttpClient {
       );
     }
 
+    // Where a download that broke off goes on from, and what is asked of
+    // the server for that. Nothing of it is a secret, and wherever the
+    // file is fetched from in the end has to hear it: it goes along on
+    // every redirect.
+    final resume = save?.resume;
+    var from = 0;
+    if (resume != null &&
+        resume.length > 0 &&
+        (resume.validator ?? '').isNotEmpty &&
+        await _lengthOf(save!.file) >= resume.length) {
+      from = resume.length;
+    }
+    final asked = <String, String>{
+      if (resume != null) HttpHeaders.acceptEncodingHeader: 'identity',
+      if (from > 0) ...{
+        HttpHeaders.rangeHeader: 'bytes=$from-',
+        HttpHeaders.ifRangeHeader: resume!.validator!,
+      },
+    };
+
     var current = url;
     final watch = Stopwatch()..start();
     try {
@@ -249,6 +334,7 @@ class SafeHttpClient {
           throw const _Cancelled();
         }
         request.followRedirects = false;
+        asked.forEach(request.headers.set);
         if (carriesHeaders(url, current)) {
           headers.forEach(request.headers.set);
         }
@@ -266,19 +352,31 @@ class SafeHttpClient {
         final location = response.headers.value(HttpHeaders.locationHeader);
         if (method != 'GET' || !response.isRedirect || location == null) {
           final responseTime = watch.elapsed;
+          final answered = _headerMap(response.headers);
+          final charset = _charsetOf(response.headers);
+          if (save != null) {
+            final saved =
+                await _saveAnswer(call, response, maxBytes, save, from);
+            return SafeHttpResponse._(
+              url: current,
+              statusCode: response.statusCode,
+              responseTime: responseTime,
+              headers: answered,
+              charset: charset,
+              bodyBytes: Uint8List(0),
+              savedFrom: saved?.from,
+              totalBytes: saved?.total,
+            );
+          }
           return SafeHttpResponse._(
             url: current,
             statusCode: response.statusCode,
             responseTime: responseTime,
-            headers: _headerMap(response.headers),
-            charset: _charsetOf(response.headers),
-            bodyBytes: save != null
-                ? response.statusCode == HttpStatus.ok
-                    ? await _saveBody(call, response, maxBytes, save)
-                    : _dropBody(response)
-                : readBody
-                    ? await _readBody(call, response, maxBytes)
-                    : _dropBody(response),
+            headers: answered,
+            charset: charset,
+            bodyBytes: readBody
+                ? await _readBody(call, response, maxBytes)
+                : _dropBody(response),
           );
         }
 
@@ -370,31 +468,125 @@ class SafeHttpClient {
     return done.future;
   }
 
-  /// Writes the body to a file as it arrives, and returns no bytes.
-  Future<Uint8List> _saveBody(
+  /// How long [file] is; 0 if it is not there or cannot be looked at.
+  static Future<int> _lengthOf(File file) async {
+    try {
+      return await file.exists() ? await file.length() : 0;
+    } on FileSystemException {
+      return 0;
+    }
+  }
+
+  /// Decides what the answer to a download is, and saves it if it is the
+  /// file or the rest of it that was asked for ([from] on, if not 0).
+  /// `null` if it is neither: nothing is written then.
+  Future<_Saved?> _saveAnswer(
     _Call call,
     HttpClientResponse response,
     int maxBytes,
     _Save save,
+    int from,
   ) async {
+    final resume = save.resume;
+    if (resume != null) {
+      // A body that was packed all the same: its bytes are not the
+      // file's, and cannot be counted or gone on from.
+      final packing =
+          response.headers.value(HttpHeaders.contentEncodingHeader) ?? '';
+      if (packing.isNotEmpty && packing.toLowerCase() != 'identity') {
+        _dropBody(response);
+        return null;
+      }
+    }
+    final length = response.contentLength < 0 ? null : response.contentLength;
+
+    if (response.statusCode == HttpStatus.ok) {
+      await _saveBody(
+        call,
+        response,
+        save,
+        from: 0,
+        total: length,
+        maxBytes: maxBytes,
+      );
+      return _Saved(0, length);
+    }
+
+    if (response.statusCode == HttpStatus.partialContent && from > 0) {
+      final range = RegExp(r'^bytes (\d+)-(\d+)/(\d+|\*)$').firstMatch(
+        response.headers.value(HttpHeaders.contentRangeHeader)?.trim() ?? '',
+      );
+      final first = range == null ? null : int.tryParse(range[1]!);
+      final last = range == null ? null : int.tryParse(range[2]!);
+      final total = range == null ? null : int.tryParse(range[3]!);
+      final fits = first == from &&
+          last != null &&
+          last >= from &&
+          // To the end of the file, where its length is given.
+          (total == null || last == total - 1) &&
+          // As long as it says it is.
+          (length == null || length == last - from + 1) &&
+          // And the file is as long as it was.
+          (resume?.total == null || total == null || total == resume!.total);
+      if (!fits) {
+        _dropBody(response);
+        return null;
+      }
+      // A server that does not give the length of the whole file sends
+      // the rest to its end all the same: that was asked for.
+      final whole = total ?? last + 1;
+      await _saveBody(
+        call,
+        response,
+        save,
+        from: from,
+        total: whole,
+        maxBytes: maxBytes,
+      );
+      return _Saved(from, whole);
+    }
+
+    _dropBody(response);
+    return null;
+  }
+
+  /// Writes the body to the file as it arrives: from the start of the
+  /// file, replacing what it held, or behind its first [from] bytes.
+  /// [total] is how long the file will be, if that is known; it may be
+  /// [maxBytes] long at most.
+  Future<void> _saveBody(
+    _Call call,
+    HttpClientResponse response,
+    _Save save, {
+    required int from,
+    required int? total,
+    required int maxBytes,
+  }) async {
     SafeHttpException tooLarge() => SafeHttpException(
           SafeHttpFailure.tooLarge,
           'The answer is larger than ${maxBytes ~/ (1024 * 1024)} MB.',
         );
 
-    final total = response.contentLength < 0 ? null : response.contentLength;
     if (total != null && total > maxBytes) {
       _dropBody(response);
       throw tooLarge();
     }
+    // The rest of a file is as long as the server said, and no longer.
+    final limit = from > 0 && total != null ? total : maxBytes;
     final RandomAccessFile out;
     try {
-      out = await save.file.open(mode: FileMode.write);
+      if (from == 0) {
+        out = await save.file.open(mode: FileMode.write);
+      } else {
+        out = await save.file.open(mode: FileMode.writeOnlyAppend);
+        await out.truncate(from);
+        await out.setPosition(from);
+      }
     } on FileSystemException {
       _dropBody(response);
       rethrow;
     }
-    var received = 0;
+    var received = from;
     try {
       // Each piece is written before the next is taken, so a disk slower
       // than the connection cannot fill the memory.
@@ -402,9 +594,17 @@ class SafeHttpClient {
         // The whole call ran out of time while this was waiting.
         if (call.cancelled) throw const _Cancelled();
         received += chunk.length;
-        if (received > maxBytes) throw tooLarge();
+        if (received > limit) throw tooLarge();
         await out.writeFrom(chunk);
         save.onProgress?.call(received, total);
+      }
+      // A body sent in pieces can end early without the connection saying
+      // so: a file shorter than the server said is not the whole of it.
+      if (total != null && received < total) {
+        throw const SafeHttpException(
+          SafeHttpFailure.network,
+          'The answer ended before the file was whole.',
+        );
       }
     } on TimeoutException {
       throw SafeHttpException(
@@ -414,7 +614,6 @@ class SafeHttpClient {
     } finally {
       await out.close();
     }
-    return Uint8List(0);
   }
 
   static bool _isWebUrl(Uri url) =>
@@ -448,11 +647,23 @@ class SafeHttpClient {
 
 /// Where the body of a download goes.
 class _Save {
-  const _Save(this.file, this.stallTimeout, this.onProgress);
+  const _Save(this.file, this.stallTimeout, this.onProgress, this.resume);
 
   final File file;
   final Duration stallTimeout;
   final void Function(int received, int? total)? onProgress;
+
+  /// Not `null` for a download that can be taken up again.
+  final ResumeFrom? resume;
+}
+
+/// What a download wrote: from where in the file, and how long the whole
+/// file is if the server said.
+class _Saved {
+  const _Saved(this.from, this.total);
+
+  final int from;
+  final int? total;
 }
 
 /// The parts of a running call that a timeout has to stop.

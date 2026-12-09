@@ -588,5 +588,467 @@ void main() {
         throwsA(isA<FileSystemException>()),
       );
     });
+
+    group('taking a download up again', () {
+      final body = List.generate(300000, (i) => i % 251);
+      const modified = 'Wed, 09 Dec 2026 10:00:00 GMT';
+
+      /// Serves [bytes] as a file server does: whole, or from where `Range`
+      /// asks if `If-Range` names this version of the file ([tag] or
+      /// [modified]). With [breakAfter] the connection is dropped once
+      /// that many bytes of an answer are out.
+      void serveFile(
+        String path,
+        List<int> bytes, {
+        String? tag = '"v1"',
+        bool ranges = true,
+        int? breakAfter,
+      }) {
+        routes[path] = (request) async {
+          final response = request.response
+            ..headers.contentType = ContentType.binary
+            ..headers.set(HttpHeaders.lastModifiedHeader, modified);
+          if (tag != null) response.headers.set(HttpHeaders.etagHeader, tag);
+          final range = RegExp(r'^bytes=(\d+)-$')
+              .firstMatch(request.headers.value(HttpHeaders.rangeHeader) ?? '');
+          final condition = request.headers.value(HttpHeaders.ifRangeHeader);
+          final same =
+              condition == null || condition == tag || condition == modified;
+          var from = 0;
+          if (ranges && range != null && same) {
+            from = int.parse(range[1]!);
+            if (from >= bytes.length) {
+              response.statusCode = HttpStatus.requestedRangeNotSatisfiable;
+              await response.close();
+              return;
+            }
+            response
+              ..statusCode = HttpStatus.partialContent
+              ..headers.set(
+                HttpHeaders.contentRangeHeader,
+                'bytes $from-${bytes.length - 1}/${bytes.length}',
+              );
+          }
+          response.contentLength = bytes.length - from;
+          final end = breakAfter == null ? bytes.length : from + breakAfter;
+          try {
+            response.add(bytes.sublist(from, end));
+            await response.flush();
+            // Short of what was promised: the connection is dropped.
+            await response.close();
+          } on Object {
+            // As meant, where it breaks off.
+          }
+        };
+      }
+
+      test('a download that may be taken up again asks for the file as it '
+          'is, and hears what the server calls it', () async {
+        serveFile('/film', body);
+
+        final response = await client.download(
+          at('/film'),
+          target(),
+          maxBytes: 1000000,
+          resume: ResumeFrom.start,
+        );
+
+        expect(response.statusCode, 200);
+        expect(response.savedFrom, 0);
+        expect(response.totalBytes, body.length);
+        expect(response.validator, '"v1"');
+        expect(target().readAsBytesSync(), body);
+        expect(seen.single.headers.value('accept-encoding'), 'identity');
+        expect(seen.single.headers.value('range'), isNull);
+        expect(seen.single.headers.value('if-range'), isNull);
+      });
+
+      test('goes on where it broke off', () async {
+        serveFile('/film', body, breakAfter: 100000);
+        await expectLater(
+          client.download(
+            at('/film'),
+            target(),
+            maxBytes: 1000000,
+            resume: ResumeFrom.start,
+          ),
+          failsWith(SafeHttpFailure.network),
+        );
+        final had = target().lengthSync();
+        expect(had, inInclusiveRange(1, 100000));
+        expect(target().readAsBytesSync(), body.sublist(0, had));
+
+        serveFile('/film', body);
+        final progress = <(int, int?)>[];
+        final response = await client.download(
+          at('/film'),
+          target(),
+          maxBytes: 1000000,
+          resume: ResumeFrom(length: had, validator: '"v1"', total: 300000),
+          onProgress: (received, total) => progress.add((received, total)),
+        );
+
+        expect(response.statusCode, 206);
+        expect(response.savedFrom, had);
+        expect(response.totalBytes, 300000);
+        expect(target().readAsBytesSync(), body);
+        expect(seen.last.headers.value('range'), 'bytes=$had-');
+        expect(seen.last.headers.value('if-range'), '"v1"');
+        // Counted over the whole file, not over the rest.
+        expect(progress.first.$1, greaterThan(had));
+        expect(progress.last, (300000, 300000));
+      });
+
+      test('goes on from the length it is told, whatever lies behind it',
+          () async {
+        serveFile('/film', body);
+        // More on the disk than is known to be good.
+        target().writeAsBytesSync([
+          ...body.sublist(0, 50000),
+          ...List.filled(7000, 0xee),
+        ]);
+
+        final response = await client.download(
+          at('/film'),
+          target(),
+          maxBytes: 1000000,
+          resume: const ResumeFrom(length: 50000, validator: '"v1"'),
+        );
+
+        expect(response.savedFrom, 50000);
+        expect(target().readAsBytesSync(), body);
+      });
+
+      test('takes the date of the file where the server gives no better name',
+          () async {
+        serveFile('/film', body, tag: 'W/"weak"');
+        target().writeAsBytesSync(body.sublist(0, 1000));
+
+        final first = await client.get(at('/film'), maxBytes: 1000000);
+        // A weak name may stay while the bytes change: not gone by.
+        expect(first.validator, modified);
+
+        final response = await client.download(
+          at('/film'),
+          target(),
+          maxBytes: 1000000,
+          resume: ResumeFrom(length: 1000, validator: first.validator),
+        );
+        expect(response.savedFrom, 1000);
+        expect(target().readAsBytesSync(), body);
+
+        routes['/bare'] = (request) => request.response
+          ..write('x')
+          ..close();
+        expect((await client.get(at('/bare'))).validator, isNull);
+      });
+
+      test('starts again when the file changed on the server', () async {
+        final changed = List.generate(200000, (i) => (i * 7) % 253);
+        serveFile('/film', changed, tag: '"v2"');
+        target().writeAsBytesSync(body.sublist(0, 80000));
+
+        final response = await client.download(
+          at('/film'),
+          target(),
+          maxBytes: 1000000,
+          resume: const ResumeFrom(
+            length: 80000,
+            validator: '"v1"',
+            total: 300000,
+          ),
+        );
+
+        // The rest was asked for, on the condition that it is still "v1".
+        expect(seen.single.headers.value('range'), 'bytes=80000-');
+        expect(response.statusCode, 200);
+        expect(response.savedFrom, 0);
+        expect(response.totalBytes, 200000);
+        expect(response.validator, '"v2"');
+        expect(target().readAsBytesSync(), changed);
+      });
+
+      test('starts again on a server that knows no ranges', () async {
+        serveFile('/film', body, ranges: false);
+        target().writeAsBytesSync(body.sublist(0, 80000));
+
+        final response = await client.download(
+          at('/film'),
+          target(),
+          maxBytes: 1000000,
+          resume: const ResumeFrom(length: 80000, validator: '"v1"'),
+        );
+
+        expect(response.savedFrom, 0);
+        expect(target().readAsBytesSync(), body);
+      });
+
+      test('asks for the whole file when nothing says the rest would fit',
+          () async {
+        serveFile('/film', body);
+
+        // Nothing to name the file by.
+        target().writeAsBytesSync(body.sublist(0, 80000));
+        var response = await client.download(
+          at('/film'),
+          target(),
+          maxBytes: 1000000,
+          resume: const ResumeFrom(length: 80000),
+        );
+        expect(seen.last.headers.value('range'), isNull);
+        expect(response.savedFrom, 0);
+        expect(target().readAsBytesSync(), body);
+
+        // Less on the disk than was thought.
+        target().writeAsBytesSync(body.sublist(0, 500));
+        response = await client.download(
+          at('/film'),
+          target(),
+          maxBytes: 1000000,
+          resume: const ResumeFrom(length: 80000, validator: '"v1"'),
+        );
+        expect(seen.last.headers.value('range'), isNull);
+        expect(response.savedFrom, 0);
+        expect(target().readAsBytesSync(), body);
+
+        // No file at all.
+        target().deleteSync();
+        response = await client.download(
+          at('/film'),
+          target(),
+          maxBytes: 1000000,
+          resume: const ResumeFrom(length: 80000, validator: '"v1"'),
+        );
+        expect(seen.last.headers.value('range'), isNull);
+        expect(target().readAsBytesSync(), body);
+      });
+
+      test('writes nothing when the answer is not the rest that was asked for',
+          () async {
+        final had = body.sublist(0, 80000);
+        void answer(
+          String path,
+          int status, {
+          String? range,
+          String? packing,
+          int? length,
+        }) {
+          routes[path] = (request) {
+            final response = request.response..statusCode = status;
+            if (range != null) {
+              response.headers.set(HttpHeaders.contentRangeHeader, range);
+            }
+            if (packing != null) {
+              response.headers.set(HttpHeaders.contentEncodingHeader, packing);
+            }
+            if (length != null) response.contentLength = length;
+            response
+              ..add(List.filled(100, 0x61))
+              ..close();
+          };
+        }
+
+        // From another place in the file.
+        answer('/elsewhere', 206, range: 'bytes 0-99/300000');
+        answer('/later', 206, range: 'bytes 90000-90099/300000');
+        // Not to the end of the file.
+        answer('/short', 206, range: 'bytes 80000-80099/300000');
+        // A file of another length than it was.
+        answer('/other', 206, range: 'bytes 80000-80099/80100');
+        // Not as long as it says.
+        answer(
+          '/wrong',
+          206,
+          range: 'bytes 80000-299999/300000',
+          length: 100,
+        );
+        // Without saying which part it is.
+        answer('/unsaid', 206);
+        answer('/odd', 206, range: 'lines 80000-299999/300000');
+        // Packed, though asked not to.
+        answer('/packed', 206, range: 'bytes 80000-80099/80100', packing: 'br');
+        // No such part, or no such file.
+        answer('/beyond', 416);
+        answer('/gone', 404);
+
+        for (final path in const [
+          '/elsewhere',
+          '/later',
+          '/short',
+          '/other',
+          '/wrong',
+          '/unsaid',
+          '/odd',
+          '/packed',
+          '/beyond',
+          '/gone',
+        ]) {
+          target().writeAsBytesSync(had);
+          final response = await client.download(
+            at(path),
+            target(),
+            maxBytes: 1000000,
+            resume: const ResumeFrom(
+              length: 80000,
+              validator: '"v1"',
+              total: 300000,
+            ),
+          );
+          expect(response.savedFrom, isNull, reason: path);
+          expect(target().readAsBytesSync(), had, reason: path);
+        }
+
+        // A part nobody asked for is not written either.
+        target().deleteSync();
+        final unasked = await client.download(
+          at('/elsewhere'),
+          target(),
+          maxBytes: 1000000,
+          resume: ResumeFrom.start,
+        );
+        expect(unasked.savedFrom, isNull);
+        expect(target().existsSync(), isFalse);
+        final plain =
+            await client.download(at('/elsewhere'), target(), maxBytes: 1000);
+        expect(plain.savedFrom, isNull);
+        expect(target().existsSync(), isFalse);
+      });
+
+      test('a packed answer to a whole download is not kept either', () async {
+        routes['/packed'] = (request) => request.response
+          ..headers.set(HttpHeaders.contentEncodingHeader, 'br')
+          ..add(List.filled(100, 0x61))
+          ..close();
+
+        final response = await client.download(
+          at('/packed'),
+          target(),
+          maxBytes: 1000000,
+          resume: ResumeFrom.start,
+        );
+
+        expect(response.savedFrom, isNull);
+        expect(target().existsSync(), isFalse);
+      });
+
+      test('a rest that ends before the file is whole is no success', () async {
+        // Sent in pieces, so the connection does not say it was cut short.
+        routes['/cut'] = (request) => request.response
+          ..statusCode = HttpStatus.partialContent
+          ..headers.set(
+            HttpHeaders.contentRangeHeader,
+            'bytes 80000-299999/300000',
+          )
+          ..add(body.sublist(80000, 80100))
+          ..close();
+        target().writeAsBytesSync(body.sublist(0, 80000));
+
+        await expectLater(
+          client.download(
+            at('/cut'),
+            target(),
+            maxBytes: 1000000,
+            resume: const ResumeFrom(length: 80000, validator: '"v1"'),
+          ),
+          failsWith(SafeHttpFailure.network),
+        );
+        // What did come is kept, to go on from.
+        expect(target().readAsBytesSync(), body.sublist(0, 80100));
+      });
+
+      test('the whole file may be no longer than the limit', () async {
+        serveFile('/film', body);
+        final had = body.sublist(0, 80000);
+        target().writeAsBytesSync(had);
+
+        await expectLater(
+          client.download(
+            at('/film'),
+            target(),
+            // More than the rest, less than the whole.
+            maxBytes: 250000,
+            resume: const ResumeFrom(length: 80000, validator: '"v1"'),
+          ),
+          failsWith(SafeHttpFailure.tooLarge),
+        );
+        expect(target().readAsBytesSync(), had);
+      });
+
+      test('a rest that comes longer than it said is cut off', () async {
+        routes['/more'] = (request) async {
+          // No length given, so more can come than the range says.
+          request.response
+            ..statusCode = HttpStatus.partialContent
+            ..headers.set(
+              HttpHeaders.contentRangeHeader,
+              'bytes 1000-1999/2000',
+            );
+          try {
+            for (var i = 0; i < 64; i++) {
+              request.response.add(List.filled(4096, 0x61));
+              await request.response.flush();
+              await Future<void>.delayed(const Duration(milliseconds: 1));
+            }
+            await request.response.close();
+          } on Object {
+            // The client hung up, as it should.
+          }
+        };
+        target().writeAsBytesSync(List.filled(1000, 0x62));
+
+        await expectLater(
+          client.download(
+            at('/more'),
+            target(),
+            maxBytes: 1000000,
+            resume: const ResumeFrom(length: 1000, validator: '"v1"'),
+          ),
+          failsWith(SafeHttpFailure.tooLarge),
+        );
+        expect(target().lengthSync(), lessThanOrEqualTo(2000));
+      });
+
+      test('what is asked of the server goes along on a redirect, the '
+          'caller\'s own headers only to the first host', () async {
+        serveFile('/film', body);
+        routes['/moved'] = (request) => redirect(
+              request,
+              '${at('/film', host: 'localhost')}',
+            );
+        target().writeAsBytesSync(body.sublist(0, 80000));
+
+        final response = await client.download(
+          at('/moved'),
+          target(),
+          maxBytes: 1000000,
+          headers: const {'x-token': 'secret'},
+          resume: const ResumeFrom(length: 80000, validator: '"v1"'),
+        );
+
+        expect(response.savedFrom, 80000);
+        expect(target().readAsBytesSync(), body);
+        expect(seen, hasLength(2));
+        expect(seen.first.headers.value('x-token'), 'secret');
+        expect(seen.last.headers.value('x-token'), isNull);
+        for (final request in seen) {
+          expect(request.headers.value('range'), 'bytes=80000-');
+          expect(request.headers.value('if-range'), '"v1"');
+          expect(request.headers.value('accept-encoding'), 'identity');
+        }
+      });
+
+      test('a download that is not one to take up again is as it was',
+          () async {
+        serveFile('/film', body);
+
+        final response =
+            await client.download(at('/film'), target(), maxBytes: 1000000);
+
+        expect(response.savedFrom, 0);
+        expect(seen.single.headers.value('accept-encoding'), isNot('identity'));
+        expect(seen.single.headers.value('range'), isNull);
+        expect(target().readAsBytesSync(), body);
+      });
+    });
   });
 }
