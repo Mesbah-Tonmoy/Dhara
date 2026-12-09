@@ -1,5 +1,7 @@
 import 'package:dhara/core/images/remote_image.dart';
+import 'package:dhara/core/settings/settings_controller.dart';
 import 'package:dhara/features/details/details_store.dart';
+import 'package:dhara/features/downloads/ui/download_button.dart';
 import 'package:dhara/features/home/ui/title_meta.dart';
 import 'package:dhara/features/home/ui/wide_card.dart';
 import 'package:dhara/features/metadata/metadata_store.dart';
@@ -140,6 +142,7 @@ class _EpisodeListState extends State<EpisodeList> {
             child: _EpisodeLine(
               key: Key('episode-${key.$1 ?? 'x'}-${key.$2}'),
               showName: page.title.name,
+              year: page.title.year,
               episode: key,
               copies: episodes[key]!,
               info: key.$1 == null ? null : info[(key.$1!, key.$2)],
@@ -161,6 +164,7 @@ class _EpisodeLine extends StatelessWidget {
   const _EpisodeLine({
     super.key,
     required this.showName,
+    required this.year,
     required this.episode,
     required this.copies,
     required this.info,
@@ -172,6 +176,7 @@ class _EpisodeLine extends StatelessWidget {
   });
 
   final String showName;
+  final int? year;
   final EpisodeKey episode;
   final List<TitleCopy> copies;
   final EpisodeInfo? info;
@@ -201,6 +206,12 @@ class _EpisodeLine extends StatelessWidget {
     final overview = info?.overview;
     final code = episodeCode(season, number);
     final playable = copies.any((copy) => canPlayCopy(copy, sources));
+    // The copy Play would take is the one that is saved.
+    final toSave = bestCopy(
+      copies,
+      sources,
+      preferred: SettingsScope.of(context).preferredQuality,
+    );
     final radius = BorderRadius.circular(DharaRadii.md);
 
     return Pressable(
@@ -327,6 +338,17 @@ class _EpisodeLine extends StatelessWidget {
                   ),
                 ),
               ),
+              if (toSave != null && canDownloadCopy(toSave)) ...[
+                const SizedBox(width: .5 * rem),
+                DownloadButton(
+                  key: Key('download-episode-${season ?? 'x'}-$number'),
+                  title: showName,
+                  year: year,
+                  copy: toSave,
+                  sameVideo: copies,
+                  compact: true,
+                ),
+              ],
               const SizedBox(width: .5 * rem),
               PillChip(
                 key: Key('episode-copies-${season ?? 'x'}-$number'),

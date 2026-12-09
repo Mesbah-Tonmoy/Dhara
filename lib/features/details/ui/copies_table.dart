@@ -1,4 +1,5 @@
 import 'package:dhara/features/details/details_store.dart';
+import 'package:dhara/features/downloads/ui/download_button.dart';
 import 'package:dhara/features/home/ui/poster_card.dart';
 import 'package:dhara/features/metadata/metadata_store.dart';
 import 'package:dhara/features/metadata/release_name.dart';
@@ -59,6 +60,8 @@ class CopiesTable extends StatelessWidget {
     required this.copies,
     required this.sources,
     required this.onPlay,
+    this.title,
+    this.year,
     this.watched = const {},
     this.withEpisode = false,
     this.pings = const {},
@@ -67,6 +70,11 @@ class CopiesTable extends StatelessWidget {
   final List<TitleCopy> copies;
   final SourceStore sources;
   final ValueChanged<TitleCopy> onPlay;
+
+  /// The name of the film or show the copies are of, and its year: with
+  /// them every copy can be saved to the disk from its line.
+  final String? title;
+  final int? year;
 
   /// What the servers answered when they were asked for the copies just
   /// now, by file id (see `CopyPings`).
@@ -118,6 +126,8 @@ class CopiesTable extends StatelessWidget {
               lead: identical(copy, lead),
               watched: watched['${copy.url}'],
               withEpisode: withEpisode,
+              title: title,
+              year: year,
               onPlay: () => onPlay(copy),
             ),
         ],
@@ -192,7 +202,7 @@ class _Line extends StatelessWidget {
           SizedBox(width: 6.2 * rem, child: ping),
           const SizedBox(width: rem),
           SizedBox(
-            width: 6.4 * rem,
+            width: 8.6 * rem,
             // Shrinks rather than runs out of its column.
             child: FittedBox(
               fit: BoxFit.scaleDown,
@@ -216,6 +226,8 @@ class _CopyLine extends StatefulWidget {
     required this.lead,
     required this.watched,
     required this.withEpisode,
+    required this.title,
+    required this.year,
     required this.onPlay,
   });
 
@@ -228,6 +240,8 @@ class _CopyLine extends StatefulWidget {
   final bool lead;
   final Watched? watched;
   final bool withEpisode;
+  final String? title;
+  final int? year;
   final VoidCallback onPlay;
 
   @override
@@ -379,27 +393,44 @@ class _CopyLineState extends State<_CopyLine> {
             ping: pingOf(copy, sources, pings),
             problem: live?.problem,
           ),
-          action: playable
-              ? DharaButton(
-                  key: Key('play-copy-${copy.fileId}'),
-                  label: seen != null && !seen.finished ? 'Resume' : 'Play',
-                  icon: DharaIcons.play,
-                  small: true,
-                  style: widget.lead
-                      ? DharaButtonStyle.primary
-                      : DharaButtonStyle.glass,
-                  onPressed: widget.onPlay,
-                )
-              : const Text(
-                  // No address the player may be given.
-                  'Cannot be played',
-                  textAlign: TextAlign.right,
-                  style: small,
+          action: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (widget.title case final title?) ...[
+                DownloadButton(
+                  key: Key('download-copy-${copy.fileId}'),
+                  title: title,
+                  year: widget.year,
+                  copy: copy,
+                  compact: true,
                 ),
+                const SizedBox(width: .3 * rem),
+              ],
+              _play(playable, seen, small),
+            ],
+          ),
         ),
       ),
     );
   }
+
+  Widget _play(bool playable, Watched? seen, TextStyle small) => playable
+      ? DharaButton(
+          key: Key('play-copy-${widget.copy.fileId}'),
+          label: seen != null && !seen.finished ? 'Resume' : 'Play',
+          icon: DharaIcons.play,
+          small: true,
+          style: widget.lead
+              ? DharaButtonStyle.primary
+              : DharaButtonStyle.glass,
+          onPressed: widget.onPlay,
+        )
+      : Text(
+          // No address the player may be given.
+          'Cannot be played',
+          textAlign: TextAlign.right,
+          style: small,
+        );
 }
 
 /// The prototype's `.ping`: how a server answered (its last test, or a

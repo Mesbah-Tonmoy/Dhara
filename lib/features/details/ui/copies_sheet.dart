@@ -26,6 +26,7 @@ Future<TitleCopy?> showCopiesSheet(
   required String title,
   required String subtitle,
   required List<TitleCopy> copies,
+  int? year,
   Map<String, Watched> watched = const {},
 }) => showGeneralDialog<TitleCopy>(
   context: context,
@@ -35,6 +36,7 @@ Future<TitleCopy?> showCopiesSheet(
   transitionDuration: motion(context, DharaMotion.slow),
   pageBuilder: (context, _, _) => _CopiesSheet(
     title: title,
+    year: year,
     subtitle: subtitle,
     copies: copies,
     watched: watched,
@@ -54,12 +56,14 @@ Future<TitleCopy?> showCopiesSheet(
 class _CopiesSheet extends StatelessWidget {
   const _CopiesSheet({
     required this.title,
+    required this.year,
     required this.subtitle,
     required this.copies,
     required this.watched,
   });
 
   final String title;
+  final int? year;
   final String subtitle;
   final List<TitleCopy> copies;
   final Map<String, Watched> watched;
@@ -200,6 +204,8 @@ class _CopiesSheet extends StatelessWidget {
                           preferred: SettingsScope.of(context).preferredQuality,
                         ),
                         sources: sources,
+                        title: title,
+                        year: year,
                         pings: live.byFile,
                         watched: watched,
                         onPlay: (copy) => Navigator.of(context).pop(copy),

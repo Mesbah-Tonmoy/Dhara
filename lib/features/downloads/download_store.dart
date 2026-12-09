@@ -46,6 +46,10 @@ class DownloadSubtitleRequest {
   final String serverName;
 }
 
+/// How many subtitle files are saved with one video at most: a folder
+/// may hold one for every language.
+const maxSubtitlesOfAVideo = 40;
+
 /// A video to save to the disk.
 @immutable
 class DownloadRequest {
@@ -225,7 +229,10 @@ class DownloadStore {
   /// Returns the download; the one that is there already if this video was
   /// asked for before, as it stands. `null` if the server's name for the
   /// file is not a video's: such a file is never saved.
-  Download? add(DownloadRequest request, {required String root}) {
+  ///
+  /// With [file], the id the index gives the video, the subtitle files
+  /// the index found beside it come along, after those of [request].
+  Download? add(DownloadRequest request, {required String root, int? file}) {
     final known = byUrl(request.url);
     if (known != null) return known;
     final wanted = savedVideoName(request.serverName);
@@ -256,7 +263,20 @@ class DownloadStore {
       );
       final id = _db.lastInsertRowId;
       final seen = <String>{};
-      for (final subtitle in request.subtitles) {
+      final subtitles = [
+        ...request.subtitles,
+        if (file != null)
+          for (final row in _db.select(
+            'SELECT name, url FROM subtitles WHERE file = ? '
+            'ORDER BY id LIMIT ?',
+            [file, maxSubtitlesOfAVideo],
+          ))
+            DownloadSubtitleRequest(
+              url: row['url'] as String,
+              serverName: row['name'] as String,
+            ),
+      ];
+      for (final subtitle in subtitles.take(maxSubtitlesOfAVideo)) {
         if (!seen.add(subtitle.url)) continue;
         final beside = subtitleNameBeside(
           name,

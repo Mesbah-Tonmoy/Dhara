@@ -265,6 +265,76 @@ void main() {
     });
   });
 
+  test('takes along the subtitle files the index found beside a video', () {
+    final db = library.db;
+    db
+      ..execute("INSERT INTO sources (id, source_id) VALUES (1, 'a')")
+      ..execute(
+        'INSERT INTO folders (id, source, url, path, depth) '
+        "VALUES (1, 1, 'http://a.test/films/', 'All', 0)",
+      );
+    for (final (id, name) in ['Vivarium.2019.mkv', 'Other.mkv'].indexed) {
+      db.execute(
+        'INSERT INTO files (id, folder, name, url, added_at) '
+        'VALUES (?, 1, ?, ?, 0)',
+        [id + 1, name, 'http://a.test/films/$name'],
+      );
+    }
+    void subtitle(int file, String name) => db.execute(
+      'INSERT INTO subtitles (file, name, url) VALUES (?, ?, ?)',
+      [file, name, 'http://a.test/films/$name'],
+    );
+    subtitle(1, 'Vivarium.2019.en.srt');
+    subtitle(1, 'Vivarium.2019.bn.srt');
+    // Not a subtitle file by its name: left on its server.
+    subtitle(1, 'Vivarium.2019.nfo');
+    subtitle(2, 'Other.srt');
+
+    final download = store.add(
+      _film(
+        url: 'http://a.test/films/Vivarium.2019.mkv',
+        serverName: 'Vivarium.2019.mkv',
+        // Named by the caller too: once is enough.
+        subtitles: const [
+          DownloadSubtitleRequest(
+            url: 'http://a.test/films/Vivarium.2019.en.srt',
+            serverName: 'Vivarium.2019.en.srt',
+          ),
+        ],
+      ),
+      root: _root,
+      file: 1,
+    )!;
+    expect(
+      [for (final subtitle in download.subtitles) subtitle.name],
+      ['Vivarium.2019.en.srt', 'Vivarium.2019.bn.srt'],
+    );
+
+    // Without the file's id only what the caller named comes along.
+    final other = store.add(
+      _film(url: 'http://a.test/films/Other.mkv', serverName: 'Other.mkv'),
+      root: _root,
+    )!;
+    expect(other.subtitles, isEmpty);
+  });
+
+  test('saves no more subtitle files with a video than the limit', () {
+    final download = store.add(
+      _film(
+        serverName: 'Vivarium.2019.mkv',
+        subtitles: [
+          for (var i = 0; i < maxSubtitlesOfAVideo + 5; i++)
+            DownloadSubtitleRequest(
+              url: 'http://a.test/films/Vivarium.2019.l$i.srt',
+              serverName: 'Vivarium.2019.l$i.srt',
+            ),
+        ],
+      ),
+      root: _root,
+    )!;
+    expect(download.subtitles, hasLength(maxSubtitlesOfAVideo));
+  });
+
   test('lists the downloads in the order they were asked for', () {
     for (final name in const ['c.mkv', 'a.mkv', 'b.mkv']) {
       store.add(

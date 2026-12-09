@@ -457,8 +457,12 @@ Done:
   remove after asking, copy the path), the pill in the title bar while
   something is on its way, and the folder and "how many at once" in
   Settings. A test copy keeps its downloads in its own data folder.
-  The rail scrolls where a window is too low for it. Nothing adds a
-  download yet: the buttons come next.
+  The rail scrolls where a window is too low for it.
+- **(6), 2026-12-10.** The Download buttons: on a film's page, on every
+  episode's line and on every line of a list of copies. They say where
+  a download stands once it was asked for, and the subtitle files the
+  index found beside a video come along. A saved video is not played
+  from the disk yet: that is (7).
 
 ### 7. The user's data on several PCs
 

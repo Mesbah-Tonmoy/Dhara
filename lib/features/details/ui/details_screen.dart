@@ -8,6 +8,7 @@ import 'package:dhara/features/details/ui/copies_sheet.dart';
 import 'package:dhara/features/details/ui/copies_table.dart';
 import 'package:dhara/features/details/ui/copy_pings.dart';
 import 'package:dhara/features/details/ui/episode_list.dart';
+import 'package:dhara/features/downloads/ui/download_button.dart';
 import 'package:dhara/features/home/home_store.dart';
 import 'package:dhara/features/home/ui/card_row.dart';
 import 'package:dhara/features/home/ui/hero_banner.dart';
@@ -208,6 +209,7 @@ class _DetailsScreenState extends State<DetailsScreen> {
     final chosen = await showCopiesSheet(
       context,
       title: page.title.name,
+      year: page.title.year,
       subtitle: [
         episodeCode(episode.$1, episode.$2),
         ?name,
@@ -539,6 +541,24 @@ class _Top extends StatelessWidget {
                     onPressed: onPlay,
                   ),
                   MyListButton(title: title.id),
+                  // A film is saved from here; an episode from its line.
+                  if (page != null &&
+                      choice != null &&
+                      choice!.copy.episode == null &&
+                      canDownloadCopy(choice!.copy))
+                    DownloadButton(
+                      key: const Key('details-download'),
+                      title: title.name,
+                      year: title.year,
+                      copy: choice!.copy,
+                      sameVideo: [
+                        for (final other in page.copies)
+                          if (other.extra == null &&
+                              other.episode == null &&
+                              other.part == choice!.copy.part)
+                            other,
+                      ],
+                    ),
                   if (onEpisodeCopies != null && choice != null)
                     DharaButton(
                       key: const Key('details-copies'),
@@ -921,6 +941,8 @@ class _Copies extends StatelessWidget {
           )
         else
           CopiesTable(
+            title: page.title.name,
+            year: page.title.year,
             copies: [
               // A film's copies by how good they are (by the live
               // answers once all are in, so that rows do not jump while

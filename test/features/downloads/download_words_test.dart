@@ -131,6 +131,37 @@ void main() {
     });
   });
 
+  test('the button that saves a video says where that stands', () {
+    expect(downloadButtonLabel(null), 'Download');
+    expect(downloadButtonLabel(_download()), 'Waiting to download');
+    expect(
+      downloadButtonLabel(
+        _download(size: 200),
+        activity: const DownloadActivity(received: 85, total: 200),
+      ),
+      'Downloading 42%',
+    );
+    expect(
+      downloadButtonLabel(
+        _download(),
+        activity: const DownloadActivity(received: 85),
+      ),
+      'Downloading',
+    );
+    expect(
+      downloadButtonLabel(_download(state: DownloadState.paused)),
+      'Download paused',
+    );
+    expect(
+      downloadButtonLabel(_download(state: DownloadState.failed)),
+      'Download failed',
+    );
+    expect(
+      downloadButtonLabel(_download(state: DownloadState.done)),
+      'Downloaded',
+    );
+  });
+
   test('how much of a download is there', () {
     expect(downloadFraction(_download()), isNull);
     expect(downloadFraction(_download(received: 50, size: 200)), .25);

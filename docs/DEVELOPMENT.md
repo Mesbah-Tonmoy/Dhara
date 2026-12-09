@@ -2153,6 +2153,37 @@ into the user's. The player and the queue share one `MediaSessions`.
   it is no list, so Page Up and Page Down from the rail still move the
   page.
 
+### The Download buttons
+
+`DownloadButton` (`lib/features/downloads/ui/download_button.dart`) is
+the one way a video gets into the queue. It stands
+
+- on a film's page beside My List, and saves the copy Play would take;
+- on every episode's line, as an icon, for the copy Play would take of
+  that episode (a show's page has no button of its own);
+- on every line of a list of copies, on the page and in the sheet of an
+  episode's copies, for that very copy.
+
+A trailer or a sample has none, nor has a file whose name on its
+server is not a video's (an Emby or Jellyfin item without an
+extension): such a file would be refused when it is added anyway.
+
+Once a video was asked for the button says where it stands
+("Downloading 42%", "Download paused", "Download failed",
+"Downloaded") and a click leads to the Downloads page; in the sheet,
+which lies above the shell, a message says it instead. The buttons of
+a film's page and of an episode's line also speak for the other copies
+of the same video, so that a film saved from one server is not saved
+again from another by accident; a line of a list of copies speaks for
+its own copy only, and from there the user may.
+
+What is asked of the queue is the copy's address, its server's name
+for the file, the title and its year (the folder), the label the
+player would give it, and what the index knows of its size and
+picture. The subtitle files are not handed over by the page: the store
+reads the ones the index found beside that file (`subtitles`, 40 at
+most) in the same transaction that adds the download.
+
 **Not tried on real servers:** all of this was run against a server on
 this PC (`download_fetch_test.dart`, `download_controller_test.dart`).
 

@@ -435,6 +435,34 @@ void main() {
       expect('SafeHttpClient('.allMatches(fetch), hasLength(1));
     });
 
+    test('a download is asked for in one place only: the button the user '
+        'clicks', () {
+      const button = 'lib/features/downloads/ui/download_button.dart';
+      // A request is made in the button alone (the store only says what
+      // one is), and handed to the queue there, in the handler of a
+      // click.
+      expect(
+        _hits(
+          lib,
+          RegExp(r'\bDownloadRequest\((?!\{)'),
+        ).map((hit) => hit.file),
+        [button],
+      );
+      expect(
+        _hits(
+          lib,
+          RegExp(r'\bdownloads\??\.add\('),
+        ).map((hit) => hit.file),
+        [button],
+      );
+      final source = File(button).readAsStringSync();
+      expect(
+        source,
+        contains('? () => unawaited(_add(context, downloads))'),
+      );
+      expect('_add('.allMatches(source), hasLength(2));
+    });
+
     test('syncing writes one file, of this copy\'s own name, into the '
         'folder the user named, and reads only files of such a name', () {
       const controllerFile = 'lib/features/sync/sync_controller.dart';

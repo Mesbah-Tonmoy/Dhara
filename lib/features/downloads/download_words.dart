@@ -69,6 +69,26 @@ String downloadStatus(Download download, {DownloadActivity? activity}) {
   }
 }
 
+/// What the button that saves a video says: "Download" while it was
+/// not asked for ([download] is `null`), then where it stands.
+String downloadButtonLabel(Download? download, {DownloadActivity? activity}) {
+  if (download == null) return 'Download';
+  switch (download.state) {
+    case DownloadState.done:
+      return 'Downloaded';
+    case DownloadState.failed:
+      return 'Download failed';
+    case DownloadState.paused:
+      return 'Download paused';
+    case DownloadState.queued:
+      if (activity == null) return 'Waiting to download';
+      final fraction = downloadFraction(download, activity: activity);
+      return fraction == null
+          ? 'Downloading'
+          : 'Downloading ${(fraction * 100).floor()}%';
+  }
+}
+
 /// How much of a download is there, from 0 to 1, going by its fetch if it
 /// is being fetched; `null` while that cannot be said.
 double? downloadFraction(Download download, {DownloadActivity? activity}) {

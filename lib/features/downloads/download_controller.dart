@@ -220,12 +220,18 @@ class DownloadController extends ChangeNotifier {
   /// Puts a video in the queue. Returns the download (the one that is
   /// there already, if the video was asked for before), or why there is
   /// none.
-  Future<(Download?, DownloadProblem?)> add(DownloadRequest request) async {
+  ///
+  /// [fileId] is the id the index gives the video: the subtitle files
+  /// found beside it are saved with it.
+  Future<(Download?, DownloadProblem?)> add(
+    DownloadRequest request, {
+    int? fileId,
+  }) async {
     final root = folder;
     if (root == null) return (null, DownloadProblem.noFolder);
     final Download? download;
     try {
-      download = await _library.run(_add, (request, root));
+      download = await _library.run(_add, (request, root, fileId));
     } on LibraryWorkException {
       return (null, DownloadProblem.noLibrary);
     }
@@ -462,8 +468,8 @@ class DownloadsScope extends InheritedNotifier<DownloadController> {
 
 List<Download> _all(LibraryDb db, void _) => DownloadStore(db).all();
 
-Download? _add(LibraryDb db, (DownloadRequest, String) request) =>
-    DownloadStore(db).add(request.$1, root: request.$2);
+Download? _add(LibraryDb db, (DownloadRequest, String, int?) request) =>
+    DownloadStore(db).add(request.$1, root: request.$2, file: request.$3);
 
 void _pause(LibraryDb db, int id) => DownloadStore(db).pause(id);
 
