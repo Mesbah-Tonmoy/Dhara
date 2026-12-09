@@ -173,6 +173,13 @@ class Download {
   String path({required String separator}) =>
       downloadPath(root, folder, name, separator: separator);
 
+  /// [path] as this system writes it: with the mark that parts the
+  /// downloads folder itself.
+  String get localPath =>
+      path(separator: root.contains(_backslash) ? _backslash : '/');
+
+  static final _backslash = String.fromCharCode(0x5C);
+
   /// Where the file lies while it is being fetched.
   String partPath({required String separator}) =>
       '${path(separator: separator)}$partSuffix';

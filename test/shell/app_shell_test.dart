@@ -159,7 +159,13 @@ void main() {
       expect(find.byKey(const Key('rail-library')), findsNothing);
       expect(find.byKey(const Key('rail-titles')), findsNothing);
       // What everyone uses is there.
-      for (final place in ['home', 'search', 'history', 'discovery']) {
+      for (final place in const [
+        'home',
+        'search',
+        'history',
+        'downloads',
+        'discovery',
+      ]) {
         expect(find.byKey(Key('rail-$place')), findsOneWidget, reason: place);
       }
 

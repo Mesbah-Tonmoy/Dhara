@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:dhara/core/app_info.dart';
 import 'package:dhara/core/settings/settings_controller.dart';
+import 'package:dhara/features/downloads/download_controller.dart';
 import 'package:dhara/features/metadata/tmdb_key.dart';
 import 'package:dhara/features/my_list/ui/lists_screen.dart';
 import 'package:dhara/features/player/widgets/seek_step_panel.dart';
@@ -31,6 +32,9 @@ enum SettingsGroup {
   /// development build has.
   library('Library and metadata', devOnly: true),
   sources('Sources'),
+
+  /// Where videos are saved to the disk, and how many at once.
+  downloads('Downloads'),
 
   /// My List and the history on the user's other PCs.
   sync('Sync between PCs'),
@@ -83,6 +87,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     // A production build that can ask for updates has one.
     final updates = UpdateScope.maybeOf(context);
     final sync = SyncScope.maybeOf(context);
+    final downloads = DownloadsScope.maybeOf(context);
 
     Widget group(SettingsGroup group, List<Widget> rows) => Padding(
       key: _anchors[group],
@@ -385,6 +390,62 @@ class _SettingsScreenState extends State<SettingsScreen> {
           ),
         ),
       ]),
+      if (downloads != null)
+        group(SettingsGroup.downloads, [
+          _SetRow(
+            key: const Key('set-downloads-folder'),
+            label: 'Downloads folder',
+            hint: switch (downloads.folder) {
+              null =>
+                'No folder is known yet. Choose one before the first '
+                    'download.',
+              final folder =>
+                'New downloads go to $folder. What is saved already '
+                    'stays where it is.',
+            },
+            control: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                DharaButton(
+                  key: const Key('set-downloads-choose'),
+                  label: downloads.folder == null
+                      ? 'Choose folder…'
+                      : 'Change…',
+                  icon: DharaIcons.download,
+                  small: true,
+                  onPressed: () => unawaited(downloads.chooseFolder()),
+                ),
+                if (downloads.folderIsNamed) ...[
+                  const SizedBox(width: DharaSpace.s2),
+                  DharaButton(
+                    key: const Key('set-downloads-default'),
+                    label: 'Use the default',
+                    small: true,
+                    onPressed: () => downloads.setFolder(null),
+                  ),
+                ],
+              ],
+            ),
+          ),
+          _SetRow(
+            label: 'Downloads at once',
+            hint:
+                'How many videos are fetched at the same time. The rest '
+                'wait their turn. Fewer leaves more of the line for '
+                'watching.',
+            control: _Stepper(
+              id: 'downloads-at-once',
+              what: 'number of downloads at once',
+              text: '${downloads.atOnce}',
+              onLess: downloads.atOnce > DownloadController.minAtOnce
+                  ? () => downloads.setAtOnce(downloads.atOnce - 1)
+                  : null,
+              onMore: downloads.atOnce < DownloadController.maxAtOnce
+                  ? () => downloads.setAtOnce(downloads.atOnce + 1)
+                  : null,
+            ),
+          ),
+        ]),
       if (sync != null)
         group(SettingsGroup.sync, [
           _SetRow(
@@ -592,7 +653,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
                                 for (final group in SettingsGroup.values)
                                   if ((shell.devTools || !group.devOnly) &&
                                       (sync != null ||
-                                          group != SettingsGroup.sync))
+                                          group != SettingsGroup.sync) &&
+                                      (downloads != null ||
+                                          group != SettingsGroup.downloads))
                                     group,
                               ],
                               onShow: _show,

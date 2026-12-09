@@ -7,6 +7,7 @@ import 'package:dhara/core/settings/key_value_store.dart';
 import 'package:dhara/core/settings/settings_controller.dart';
 import 'package:dhara/core/window/window_controller.dart';
 import 'package:dhara/features/browse/browse_controller.dart';
+import 'package:dhara/features/downloads/download_controller.dart';
 import 'package:dhara/features/history/history_controller.dart';
 import 'package:dhara/features/home/home_controller.dart';
 import 'package:dhara/features/indexer/index_controller.dart';
@@ -39,7 +40,9 @@ import 'package:flutter/widgets.dart';
 /// it is a production build, whose first start is [firstStart] if it is to
 /// have one, and which asks for updates with [updates] if it is to.
 /// [sync] is what syncs with a folder; without it, one that has no folder
-/// and whose folder picker picks nothing.
+/// and whose folder picker picks nothing. [newDownloads] makes the queue
+/// of downloads; without it, one that knows no folder to save to, so
+/// that nothing is ever fetched.
 ({Widget app, SourceStore sources}) testApp({
   List<Source> sources = const [],
   WindowController? window,
@@ -51,6 +54,8 @@ import 'package:flutter/widgets.dart';
   FirstStartController? firstStart,
   UpdateController? updates,
   SyncController? sync,
+  DownloadController Function(LibraryWorker library, SourceStore sources)?
+  newDownloads,
 }) {
   final store = SourceStore(starter: sources);
   final library = LocalLibrary(db ?? LibraryDb.inMemory());
@@ -107,6 +112,14 @@ import 'package:flutter/widgets.dart';
           library: library,
           settings: MemoryKeyValueStore(),
           sources: store,
+          pickFolder: () async => null,
+        ),
+    downloads:
+        newDownloads?.call(library, store) ??
+        DownloadController(
+          library: library,
+          sources: store,
+          settings: MemoryKeyValueStore(),
           pickFolder: () async => null,
         ),
   );

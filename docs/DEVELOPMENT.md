@@ -2124,6 +2124,35 @@ most.
   and the title's folder if that leaves it empty. Only paths made anew
   through `downloadPath` are removed.
 
+### The Downloads page, the pill and Settings
+
+`main` makes one `DownloadController` and calls `load` once the window
+is up, so what was on its way goes on. Its default folder is `Dhara` in
+the system's Downloads folder (asked of the platform interface, like the
+data folder); a copy that was given a data folder (`DHARA_DATA_DIR`)
+keeps its downloads in `downloads` there, so a test copy never writes
+into the user's. The player and the queue share one `MediaSessions`.
+
+- **Downloads** (`lib/features/downloads/ui/downloads_screen.dart`) is
+  a place of the rail in both builds: what is on the way first, then
+  what is saved, the newest first. A line says where a download stands
+  (`download_words.dart`: so much of so much, the speed, the time left,
+  or why it failed) and has its buttons: Pause, Resume, Try again, and
+  a cross that cancels or removes, which asks first because files go.
+  A saved video has **Copy path**; no other program is started to show
+  the folder. The bar fills and never runs, so a still page costs no
+  frames.
+- **The pill** in the title bar (`downloads_chip.dart`) is there while
+  something waits or is fetched, says how many and how far together,
+  and opens the page.
+- **Settings › Downloads**: the folder (a picker; "Use the default"
+  goes back) and how many run at once. A new folder counts for what is
+  added from then on; what is saved stays where it is.
+- **The rail** has one place more. In a window too low for all of them
+  (a development build, which has the most) it scrolls; where it fits
+  it is no list, so Page Up and Page Down from the rail still move the
+  page.
+
 **Not tried on real servers:** all of this was run against a server on
 this PC (`download_fetch_test.dart`, `download_controller_test.dart`).
 

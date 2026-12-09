@@ -13,6 +13,7 @@ import 'package:dhara/core/settings/settings_controller.dart';
 import 'package:dhara/core/window/native_window.dart';
 import 'package:dhara/core/window/window_controller.dart';
 import 'package:dhara/features/browse/browse_controller.dart';
+import 'package:dhara/features/downloads/download_controller.dart';
 import 'package:dhara/features/history/history_controller.dart';
 import 'package:dhara/features/home/home_controller.dart';
 import 'package:dhara/features/indexer/index_controller.dart';
@@ -195,6 +196,21 @@ Future<void> main() async {
   // history: the other PCs hear of it soon, not only at the next round.
   myList.addListener(sync.soon);
   history.addListener(sync.soon);
+  // What a media server wants to be asked with: one for playing and
+  // for downloading.
+  final mediaSessions = MediaSessions(
+    deviceId: deviceId,
+    sources: sourceTests.store,
+  );
+  // Videos saved to the disk on the user's click. Nothing is fetched
+  // until then, and only while the app is open.
+  final downloads = DownloadController(
+    library: library,
+    sources: sourceTests.store,
+    settings: store,
+    sessions: mediaSessions,
+    defaultFolder: await _downloadsFolder(folder),
+  );
   runApp(
     WindowScope(
       controller: window,
@@ -219,6 +235,7 @@ Future<void> main() async {
         firstStart: firstStart,
         updates: updates,
         sync: sync,
+        downloads: downloads,
         // The page that writes the library out, and reads one in for a
         // try, is a development build's.
         snapshots: _devTools
@@ -230,12 +247,9 @@ Future<void> main() async {
               )
             : null,
         images: images,
+        mediaSessions: mediaSessions,
         // A live ping may go to the configured sources, and nowhere else
         // (looked up each time: the list can change).
-        mediaSessions: MediaSessions(
-          deviceId: deviceId,
-          sources: sourceTests.store,
-        ),
         newCopyProber: () => CopyProber(
           isAllowedHost: (host) => sourceTests.store.sources.any(
             (source) => source.baseUrls.any((url) => url.host == host),
@@ -248,6 +262,8 @@ Future<void> main() async {
   // Once a day at most, and not before the app has settled.
   updates?.start();
   sync.start();
+  // What was on its way when the app was closed goes on.
+  unawaited(downloads.load());
   // Notice enabled servers that died since they were last tested.
   unawaited(sourceTests.retestEnabledIfStale());
   unawaited(_keepIndexFresh(index, madeReady));
@@ -458,6 +474,27 @@ const _devTools = bool.fromEnvironment(
   'DHARA_DEV',
   defaultValue: !kReleaseMode,
 );
+
+/// Where downloads go unless the user names another folder: a folder of
+/// the app's own in the user's Downloads folder, or `null` if that
+/// cannot be found. A copy that keeps its data in a folder it was given
+/// ([_dataFolderOverride]) keeps its downloads there too, and never
+/// writes into the user's.
+Future<String?> _downloadsFolder(String? dataFolder) async {
+  if (_dataFolderOverride.isNotEmpty) {
+    return dataFolder == null
+        ? null
+        : '$dataFolder${Platform.pathSeparator}downloads';
+  }
+  try {
+    final system = await PathProviderPlatform.instance.getDownloadsPath();
+    return system == null || system.isEmpty
+        ? null
+        : '$system${Platform.pathSeparator}Dhara';
+  } on Exception {
+    return null;
+  }
+}
 
 /// The per-user application data folder (on Windows
 /// `%APPDATA%\com.dhara\dhara`), or `null` if it cannot be found.

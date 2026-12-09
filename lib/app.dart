@@ -2,6 +2,7 @@ import 'package:dhara/core/images/image_store.dart';
 import 'package:dhara/core/images/remote_image.dart';
 import 'package:dhara/core/settings/settings_controller.dart';
 import 'package:dhara/features/browse/browse_controller.dart';
+import 'package:dhara/features/downloads/download_controller.dart';
 import 'package:dhara/features/history/history_controller.dart';
 import 'package:dhara/features/home/home_controller.dart';
 import 'package:dhara/features/indexer/index_controller.dart';
@@ -50,6 +51,7 @@ class DharaApp extends StatelessWidget {
     this.firstStart,
     this.updates,
     this.sync,
+    this.downloads,
     this.images,
     this.newCopyProber,
     this.mediaSessions,
@@ -91,6 +93,10 @@ class DharaApp extends StatelessWidget {
   /// Keeps My List and the history the same on the user's PCs, through
   /// a folder they name; without it, nothing does.
   final SyncController? sync;
+
+  /// The queue of downloads; without it, nothing can be saved to the
+  /// disk and the Downloads page is empty.
+  final DownloadController? downloads;
 
   /// Where posters are kept; without it, placeholders are shown.
   final RemoteImageStore? images;
@@ -137,6 +143,7 @@ class DharaApp extends StatelessWidget {
       (child) => ImageStoreScope(store: images, child: child),
       (child) => CopyProbeScope(make: newCopyProber, child: child),
       (child) => MediaSessionsScope(sessions: mediaSessions, child: child),
+      (child) => DownloadsScope(controller: downloads, child: child),
       (child) => HistoryScope(controller: history, child: child),
       (child) => BrowseScope(controller: browse, child: child),
       (child) => MyListScope(controller: myList, child: child),

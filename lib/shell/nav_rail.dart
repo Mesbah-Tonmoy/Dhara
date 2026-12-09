@@ -87,7 +87,9 @@ class NavRail extends StatelessWidget {
                 borderRadius: corners,
                 border: Border.all(color: DharaColors.stroke),
               ),
-              child: Column(
+              // In a window too low for all of them the rail scrolls
+              // (a development build has the most).
+              child: _FitOrScroll(
                 children: [
                   for (final place in ShellDestination.values)
                     if (!place.devOnly && !place.low) ...[
@@ -122,6 +124,37 @@ class NavRail extends StatelessWidget {
   }
 }
 
+/// The buttons of the rail one below the other, filling the height
+/// there is. Only where that is not enough for them do they scroll:
+/// a rail that fits is no list, so the keys that scroll a page from
+/// the rail still find the page.
+class _FitOrScroll extends StatelessWidget {
+  const _FitOrScroll({required this.children});
+
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, box) {
+      final buttons = children.where((child) => child is! Spacer).length;
+      if (buttons * _RailButton.extent <= box.maxHeight) {
+        return Column(children: children);
+      }
+      return ScrollConfiguration(
+        behavior: ScrollConfiguration.of(context).copyWith(scrollbars: false),
+        child: SingleChildScrollView(
+          child: Column(
+            children: [
+              for (final child in children)
+                if (child is! Spacer) child,
+            ],
+          ),
+        ),
+      );
+    },
+  );
+}
+
 class _RailButton extends StatelessWidget {
   const _RailButton({
     super.key,
@@ -136,11 +169,17 @@ class _RailButton extends StatelessWidget {
   final bool selected;
   final VoidCallback onPressed;
 
+  static const _size = 2.6 * rem;
+  static const _gap = .15 * rem;
+
+  /// How much of the rail's height one button takes.
+  static const extent = _size + 2 * _gap;
+
   @override
   Widget build(BuildContext context) {
     final radius = BorderRadius.circular(DharaRadii.md);
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: .15 * rem),
+      padding: const EdgeInsets.symmetric(vertical: _gap),
       child: Pressable(
         onPressed: onPressed,
         tooltip: label,
@@ -151,8 +190,8 @@ class _RailButton extends StatelessWidget {
           radius: radius,
           child: AnimatedContainer(
             duration: motion(context, DharaMotion.fast),
-            width: 2.6 * rem,
-            height: 2.6 * rem,
+            width: _size,
+            height: _size,
             decoration: BoxDecoration(
               borderRadius: radius,
               gradient: selected ? DharaColors.accentSoftGradient : null,

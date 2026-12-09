@@ -17,6 +17,9 @@ enum ShellDestination {
   myList('My List', DharaIcons.myList),
   history('History', DharaIcons.history),
 
+  /// The videos saved to this PC, and the ones on their way.
+  downloads('Downloads', DharaIcons.download),
+
   /// How many titles there are, the TMDB key, matching and Needs review.
   titles('Titles and matching', DharaIcons.matching, devOnly: true),
   library('Library index', DharaIcons.library, devOnly: true),

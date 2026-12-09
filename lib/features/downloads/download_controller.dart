@@ -8,6 +8,7 @@ import 'package:dhara/features/downloads/download_fetch.dart';
 import 'package:dhara/features/downloads/download_store.dart';
 import 'package:dhara/features/playback/media_sessions.dart';
 import 'package:dhara/features/sources/source_store.dart';
+import 'package:file_selector/file_selector.dart';
 import 'package:flutter/widgets.dart';
 
 /// Why a video was not put in the queue.
@@ -83,12 +84,14 @@ class DownloadController extends ChangeNotifier {
     required KeyValueStore settings,
     MediaSessions? sessions,
     String? defaultFolder,
+    Future<String?> Function()? pickFolder,
     @visibleForTesting NewFetchRequest newRequest = _fetchRequest,
   }) : _library = library,
        _sources = sources,
        _settings = settings,
        _sessions = sessions,
        _defaultFolder = defaultFolder,
+       _pickFolder = pickFolder ?? getDirectoryPath,
        _newRequest = newRequest;
 
   /// Where the downloads folder is kept if the user named one, and how
@@ -105,6 +108,7 @@ class DownloadController extends ChangeNotifier {
   final KeyValueStore _settings;
   final MediaSessions? _sessions;
   final String? _defaultFolder;
+  final Future<String?> Function() _pickFolder;
   final NewFetchRequest _newRequest;
 
   var _downloads = const <Download>[];
@@ -175,6 +179,19 @@ class DownloadController extends ChangeNotifier {
     }
     _notify();
     return true;
+  }
+
+  /// Lets the user pick the folder new downloads go to. Returns whether
+  /// one was picked and taken.
+  Future<bool> chooseFolder() async {
+    final String? path;
+    try {
+      path = await _pickFolder();
+    } on Exception {
+      return false;
+    }
+    if (path == null || path.isEmpty) return false;
+    return setFolder(path);
   }
 
   /// Whether [path] can be a downloads folder: a whole path of this

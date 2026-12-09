@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:dhara/features/browse/browse_controller.dart';
 import 'package:dhara/features/browse/ui/browse_screen.dart';
+import 'package:dhara/features/downloads/ui/downloads_screen.dart';
 import 'package:dhara/features/home/ui/home_screen.dart';
 import 'package:dhara/features/indexer/ui/index_screen.dart';
 import 'package:dhara/features/metadata/ui/anime_screen.dart';
@@ -65,6 +66,7 @@ class _AppShellState extends State<AppShell> {
         ShellDestination.anime => const AnimeScreen(),
         ShellDestination.myList => const ListsScreen(tab: ListsTab.myList),
         ShellDestination.history => const ListsScreen(tab: ListsTab.history),
+        ShellDestination.downloads => const DownloadsScreen(),
         ShellDestination.library => const IndexScreen(),
         ShellDestination.discovery => const ServerDiscoveryScreen(),
         ShellDestination.settings => const SettingsScreen(),

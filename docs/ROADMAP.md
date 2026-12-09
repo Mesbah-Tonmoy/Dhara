@@ -451,8 +451,14 @@ Done:
   library isolate, `fetchDownload`. A few at once, tries again by
   itself, goes on after a break, keeps nothing that does not start as
   a video, stops and removes. `SafeHttpClient.download` got `onSaving`
-  for it. The app does not make a `DownloadController` yet: that comes
-  with the page.
+  for it.
+- **(5), 2026-12-10.** The app has the queue: the Downloads page on the
+  rail (where each one stands, pause, resume, try again, cancel and
+  remove after asking, copy the path), the pill in the title bar while
+  something is on its way, and the folder and "how many at once" in
+  Settings. A test copy keeps its downloads in its own data folder.
+  The rail scrolls where a window is too low for it. Nothing adds a
+  download yet: the buttons come next.
 
 ### 7. The user's data on several PCs
 

@@ -45,4 +45,7 @@ abstract final class DharaIcons {
   static const lookUp = Icons.travel_explore_rounded;
   static const testConnection = Icons.wifi_tethering_rounded;
   static const filters = Icons.tune_rounded;
+  static const download = Icons.download_rounded;
+  static const pause = Icons.pause_rounded;
+  static const copy = Icons.content_copy_rounded;
 }

@@ -1,6 +1,7 @@
 import 'dart:ui';
 
 import 'package:dhara/core/window/window_widgets.dart';
+import 'package:dhara/features/downloads/ui/downloads_chip.dart';
 import 'package:dhara/features/sources/source_test_controller.dart';
 import 'package:dhara/features/update/ui/update_chip.dart';
 import 'package:dhara/shell/activity_chip.dart';
@@ -52,6 +53,8 @@ class TitleBar extends StatelessWidget {
                   const SizedBox(width: DharaSpace.s4),
                   const ActivityChip(),
                 ],
+                // There only while downloads are on their way.
+                const DownloadsChip(),
                 // There only when a newer version is known.
                 const UpdateChip(),
                 const Spacer(),
