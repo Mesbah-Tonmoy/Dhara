@@ -447,6 +447,12 @@ Done:
   subtitle files their names on the disk when they are added and keeps
   how far each one is. A 1.3.0 cannot open a library at version 8. Nothing
   fills the tables yet.
+- **(4), 2026-12-10.** The queue: `DownloadController` and, in the
+  library isolate, `fetchDownload`. A few at once, tries again by
+  itself, goes on after a break, keeps nothing that does not start as
+  a video, stops and removes. `SafeHttpClient.download` got `onSaving`
+  for it. The app does not make a `DownloadController` yet: that comes
+  with the page.
 
 ### 7. The user's data on several PCs
 

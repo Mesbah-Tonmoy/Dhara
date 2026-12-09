@@ -333,6 +333,9 @@ void main() {
           'lib/core/images/image_store.dart',
           'lib/core/images/remote_image.dart',
           'lib/core/net/safe_http_client.dart',
+          // Saves a download in the downloads folder, under a name the
+          // app made, and removes the files of one that is taken out.
+          'lib/features/downloads/download_fetch.dart',
           // Reads the first bytes of a saved video, to see that it is
           // one, before the player is given its path.
           'lib/features/downloads/saved_video.dart',
@@ -367,6 +370,69 @@ void main() {
             'at what it does with names that come from a server, then add '
             'it here.',
       );
+    });
+
+    test('a download is saved and removed only at a path made of names the '
+        'app gave, inside the downloads folder', () {
+      const fetchFile = 'lib/features/downloads/download_fetch.dart';
+      final downloads = lib
+          .where((file) => file.path.startsWith('lib/features/downloads/'))
+          .toList();
+      // Of the downloads code, the fetch and the check of a saved video
+      // touch the disk, and nothing else does.
+      expect(
+        _hits(
+          downloads,
+          RegExp(r'\b(File|Directory|Link|RandomAccessFile)\('),
+        ).map((hit) => hit.file).toSet(),
+        {fetchFile, 'lib/features/downloads/saved_video.dart'},
+      );
+      // In the fetch every file is one of three: the path of a download,
+      // that with ".part" behind it, or the first of the paths to remove.
+      expect(
+        _hits(
+          [lib.singleWhere((file) => file.path == fetchFile)],
+          RegExp(r'\b(?:File|Directory|Link)\((.*?)\)'),
+        ).map((hit) => hit.match[1]).toSet(),
+        {'path', r"'$path$partSuffix'", 'paths.first'},
+      );
+      // And a path comes from the download alone, which makes it anew
+      // each time through the one function that checks it.
+      expect(
+        _hits(
+          downloads,
+          RegExp(r'\b(?:path|video) = (\S+)'),
+        ).where((hit) => hit.file == fetchFile).map((hit) => hit.match[1]),
+        allOf(
+          hasLength(4),
+          everyElement(
+            anyOf(
+              startsWith('download.path('),
+              startsWith('download.subtitlePath('),
+            ),
+          ),
+        ),
+      );
+      final store = File(
+        'lib/features/downloads/download_store.dart',
+      ).readAsStringSync();
+      expect('downloadPath('.allMatches(store), hasLength(2));
+      expect(
+        _hits(downloads, RegExp(r'\bdownloadPath\(')).map((hit) => hit.file),
+        unorderedEquals([
+          'lib/features/downloads/download_names.dart',
+          'lib/features/downloads/download_store.dart',
+          'lib/features/downloads/download_store.dart',
+        ]),
+      );
+      // The fetch goes through the client every request goes through,
+      // told which hosts it may talk to.
+      final fetch = File(fetchFile).readAsStringSync();
+      expect(
+        fetch,
+        contains('SafeHttpClient(isAllowedHost: request.hosts.contains)'),
+      );
+      expect('SafeHttpClient('.allMatches(fetch), hasLength(1));
     });
 
     test('syncing writes one file, of this copy\'s own name, into the '

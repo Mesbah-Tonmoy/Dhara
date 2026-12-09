@@ -84,7 +84,9 @@ class SafeHttpResponse {
   /// rest of exactly this one: its `ETag`, unless that is a weak one (which
   /// may stay the same while bytes change), or else its `Last-Modified`.
   /// `null` if it gave neither.
-  String? get validator {
+  String? get validator => _validatorOf(header);
+
+  static String? _validatorOf(String? Function(String name) header) {
     final tag = header(HttpHeaders.etagHeader)?.trim() ?? '';
     if (tag.isNotEmpty && !tag.startsWith('W/')) return tag;
     final modified = header(HttpHeaders.lastModifiedHeader)?.trim() ?? '';
@@ -230,6 +232,13 @@ class SafeHttpClient {
   ///
   /// [maxBytes] is for the whole file, and [onProgress] hears how much of
   /// the whole file is on the disk.
+  ///
+  /// [onSaving] is told once, before the first byte of the body is
+  /// written and before [file] is touched: from where in the file the
+  /// body will be written (0 for the whole file), how long the whole file
+  /// is if the server said, and what the server calls this version of it
+  /// ([SafeHttpResponse.validator]). Whoever keeps a note of what [file]
+  /// holds can write it down before the file changes.
   Future<SafeHttpResponse> download(
     Uri url,
     File file, {
@@ -238,6 +247,7 @@ class SafeHttpClient {
     Duration timeout = const Duration(hours: 1),
     Duration stallTimeout = const Duration(seconds: 30),
     void Function(int received, int? total)? onProgress,
+    void Function(int from, int? total, String? validator)? onSaving,
     ResumeFrom? resume,
   }) =>
       _send(
@@ -247,7 +257,7 @@ class SafeHttpClient {
         null,
         timeout,
         maxBytes,
-        save: _Save(file, stallTimeout, onProgress, resume),
+        save: _Save(file, stallTimeout, onProgress, resume, onSaving),
       );
 
   /// Drops every connection, including requests still running.
@@ -573,6 +583,11 @@ class SafeHttpClient {
     }
     // The rest of a file is as long as the server said, and no longer.
     final limit = from > 0 && total != null ? total : maxBytes;
+    save.onSaving?.call(
+      from,
+      total,
+      SafeHttpResponse._validatorOf(response.headers.value),
+    );
     final RandomAccessFile out;
     try {
       if (from == 0) {
@@ -647,7 +662,13 @@ class SafeHttpClient {
 
 /// Where the body of a download goes.
 class _Save {
-  const _Save(this.file, this.stallTimeout, this.onProgress, this.resume);
+  const _Save(
+    this.file,
+    this.stallTimeout,
+    this.onProgress,
+    this.resume,
+    this.onSaving,
+  );
 
   final File file;
   final Duration stallTimeout;
@@ -655,6 +676,7 @@ class _Save {
 
   /// Not `null` for a download that can be taken up again.
   final ResumeFrom? resume;
+  final void Function(int from, int? total, String? validator)? onSaving;
 }
 
 /// What a download wrote: from where in the file, and how long the whole

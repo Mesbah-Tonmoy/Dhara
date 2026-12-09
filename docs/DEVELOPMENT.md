@@ -22,7 +22,7 @@ The full project brief lives in [BRIEF.md](../BRIEF.md) (mirrored in
 | 6. Real UI | Under way: design tokens and window scale, the shared widgets, the app shell (own title bar, navigation rail), the frameless window, My List and watch history in the database, Home (banner, Continue Watching, rows of posters), the page of a title (film, or show with its episodes), film details from TMDB (genres, length, director, cast), search and browse, and the Anime page with AniList's covers are in; see [Shell and window](#shell-and-window), [Home](#home), [Title page](#title-page), [Search and browse](#search-and-browse) and [Anime](#anime). My List and History have their page, and so has Settings; Server Discovery, Library index, "Titles and matching", Needs review and the TMDB key dialog have the new look; the keyboard reaches everything (see [Keyboard](#keyboard)); the library's reads were timed on the real library and made faster. Frame rate while scrolling and cold start were measured in Phase 7 (see [Keeping frames cheap](#keeping-frames-cheap)). **Not yet looked at in the real Windows build:** the pages restyled last (they were checked as pictures drawn by the widget tests) |
 | 7. Smart playback | Done in code and in automated tests, and tried in the running app against a web server on this PC that can be slow, stall, drop the connection or send no video: the player is set up for streaming (buffer size and hardware decoding in Settings), seeks to keyframes where that is quicker, has an info panel, a title's copies are pinged live, Settings has a preferred quality and the languages a video starts in, Play starts on the fastest copy, a video that stalls goes on from another copy by itself, the next episode's copy is chosen before this one ends, and files of Emby and Jellyfin servers are fetched with a session; see [Smart playback](#smart-playback) and what was [measured](#measured-in-phase-7). Tried on real BDIX servers on 2026-11-17 (two folder-listing servers and an Emby server answering, one h5ai server down): see [Tried on real servers](#tried-on-real-servers). **Not yet tried there:** a server that stalls in the middle of a video (it cannot be made to), and a real Dolby TrueHD file |
 | 8. Packaging, security review and docs | Done: the app was gone through against section 7 of the brief ([security-review.md](security-review.md)), there is a per-user installer with a checksum (see [Installer](#installer)), and the README is there in English and Bangla, with how to keep the player up to date and a list of what to try by hand ([manual-test.bn.md](manual-test.bn.md)). On 2026-11-18 the libmpv of 2023 was replaced by a current build (see [Player hardening](#player-hardening)). **Not yet tried:** the installer on a PC without the Visual C++ runtime, an update over an older version, and the newer libmpv on real BDIX servers. The installer is to be made again after the PC it was built on is reset |
-| 9. Downloads for offline viewing | Under way since 2026-12-10 (the plan and its eight steps are in [ROADMAP.md](ROADMAP.md), point 6). In so far: what a file is called on the disk, the check a saved file has to pass before the player is given its path, a fetch that goes on where it broke off, and the tables the downloads are kept in (schema version 8); see [Downloads](#downloads). Nothing is fetched, saved or played from the disk yet |
+| 9. Downloads for offline viewing | Under way since 2026-12-10 (the plan and its eight steps are in [ROADMAP.md](ROADMAP.md), point 6). In so far: what a file is called on the disk, the check a saved file has to pass before the player is given its path, a fetch that goes on where it broke off, the tables the downloads are kept in (schema version 8), and the queue that fetches them; see [Downloads](#downloads). Nothing is fetched, saved or played from the disk yet |
 | Production build (version 1.1.0, 2026-11-24) | Done: one code, two builds. The installer holds the production build, which fills its library by itself on its first start (a snapshot fetched from the address it was built with, or one that came in the installer), finds the servers that answer, carries a TMDB key if it was built with one, looks titles up and reads the servers again by itself. Tried with real builds, with test installers the script made and with the user's snapshot on Google Drive; see [The first start of a production build](#the-first-start-of-a-production-build). **Not yet tried:** an installer run on a second PC, a build with a real TMDB key (none was used: the PC is to be set up anew first), and matching in a production build against TMDB itself |
 | The user's data on several PCs (version 1.3.0, 2026-11-26) | Done in code and in automated tests: with a sync folder named in Settings, My List, the watch history and where videos were left are merged with what other copies of the app wrote there, and written out for them (the library database is at schema version 7 for it); see [The user's data on several PCs](#the-users-data-on-several-pcs). **Not yet tried:** a folder that a cloud program carries between two real PCs |
 | Updates from inside the app (version 1.2.0, 2026-11-25) | Done in code and in automated tests: a production build that was given an address and a key asks once a day whether a newer version exists and says so; on a click it fetches the installer, checks it against the signed notice, starts it and closes; see [Updates from inside the app](#updates-from-inside-the-app). How to make such a release is in the [README](../README.md#building-it), and what to try by hand in [manual-test.bn.md](manual-test.bn.md). **Not yet tried:** any of it in a real build against a real address (it needs a notice and an installer put on a host, and a key, which are the user's to make), an update over an older version, and whether Google Drive hands an `.exe` to a program as it does the snapshot |
@@ -1905,8 +1905,9 @@ Phase 9, under way since 2026-12-10; the plan and its steps are in
 the disk on a click and played from there without a connection. What is
 in so far is the ground the rest stands on: the name of a file on the
 disk, the look at a saved file before the player gets it, a fetch to a
-file that can go on after it broke off, and the table the downloads are
-kept in. Nothing queues, saves or plays a file yet.
+file that can go on after it broke off, the tables the downloads are
+kept in, and the queue that fetches them. No page or button starts a
+download yet, and nothing plays a saved file.
 
 ### Names on the disk
 
@@ -2073,6 +2074,58 @@ The store touches no file and fetches nothing.
   name that is not a safe one.
 - A change of the downloads folder in Settings will not move what is
   there: each row keeps the folder it was added under.
+
+### The queue
+
+`DownloadController` (`download_controller.dart`) holds the queue for the
+UI; `fetchDownload` (`download_fetch.dart`) fetches one download and runs
+in the library isolate, like a crawl, so the many pieces a fast server
+sends hold up no frame. The two talk through a port: the fetch first
+sends a port that stops it, then how far it is, four times a second at
+most.
+
+- **How many at once:** two, or one to three (`downloads.atOnce`), in the
+  order they were asked for. What is in the queue when the app starts is
+  taken up again; what the user stopped stays stopped.
+- **Where to:** the folder the user named (`downloads.folder`, a whole
+  path with no `..` in it), or else `Dhara` in the system's Downloads
+  folder. Without either, nothing is added.
+- **From where:** the fetch is given the hosts of the sources that are
+  switched on at that moment and talks to no other, also when a server
+  sends it on. The session of an Emby or Jellyfin server is asked of
+  `MediaSessions` at each start and handed over for that fetch; it is not
+  kept with the download, and goes to the video's own server only (a
+  subtitle file on another server is asked without it). A server that
+  refuses the file (401, 403) is signed in to once more.
+- **One try:** the subtitle files that are still to be fetched (20 MB
+  each at most, a minute each), then the video into `<name>.part`,
+  from where the database says the good bytes end, and never from
+  further than the file on the disk is long. Before a body is written
+  the database is told what is coming (`onSaving` of
+  `SafeHttpClient.download`, `DownloadStore.saving`): from which byte,
+  how long the whole file is, what the server calls this version. So what
+  the part file holds is always of the version the database names, also
+  after a crash; how far it got is then noted every two seconds.
+- **At its end** the part must be as long as the server said and start as
+  a video file does (`videoContainerOf`); a page or a list under a video's
+  name is removed and the download has failed. Only then is the file
+  given its name. A file of that name that is already there and not the
+  app's is left alone, and the download fails.
+- **When a try breaks off** (nothing for 30 s, a dropped connection, a
+  5xx), the next one waits 2 s, then 8 s, then 30 s; a try that brought
+  more of the file starts the count again. After three tries in vain the
+  download has failed, with why in plain English, and what came stays on
+  the disk for "try again". A file its server no longer has (404, 410), a
+  server that is not switched on, and a disk that cannot be written fail
+  at once. One try may take six hours; a file may be 128 GB.
+- **Stopping** sets the download to "stopped" and ends the request under
+  way; taking one out stops it first and then removes its files
+  (`removeDownload`): the video, whole or in part, its subtitle files,
+  and the title's folder if that leaves it empty. Only paths made anew
+  through `downloadPath` are removed.
+
+**Not tried on real servers:** all of this was run against a server on
+this PC (`download_fetch_test.dart`, `download_controller_test.dart`).
 
 **An older build and this file:** a 1.3.0 that meets a library at schema
 version 8 runs with an empty index for that run and leaves the file

@@ -377,6 +377,19 @@ class DownloadStore {
     );
   }
 
+  /// A body is about to be written to the file: behind its first [from]
+  /// bytes, which stay, or from its start. Noted before the file changes,
+  /// with what the server said of the file just now, as it said it: how
+  /// long the whole of it is (if at all) and what it calls this version.
+  /// So whatever the file holds afterwards is of the version named here.
+  void saving(int id, {required int from, int? size, String? validator}) {
+    _db.execute(
+      'UPDATE downloads SET received = ?1, size = ?2, validator = ?3 '
+      'WHERE id = ?4 AND state <> ?5',
+      [from, size, validator, id, DownloadState.done.index],
+    );
+  }
+
   /// The file on the server is no longer the one that was being fetched:
   /// nothing of what is on the disk counts, and what the server called it
   /// and how long it was are forgotten.

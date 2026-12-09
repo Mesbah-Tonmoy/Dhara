@@ -315,6 +315,21 @@ void main() {
       );
     });
 
+    test('notes what is about to be written, as the server said it', () {
+      // The index said 4000; the server says otherwise.
+      store.saving(id, from: 0, size: 5000, validator: '"v1"');
+      expect((now().received, now().size, now().validator), (0, 5000, '"v1"'));
+
+      store
+        ..progress(id, 3000)
+        ..saving(id, from: 3000, size: 5000, validator: '"v1"');
+      expect(now().received, 3000);
+
+      // Another file by now, of which the server says little.
+      store.saving(id, from: 0);
+      expect((now().received, now().size, now().validator), (0, null, null));
+    });
+
     test('starts again when the file on the server is another one', () {
       store
         ..progress(id, 1000, size: 5000, validator: '"v1"')

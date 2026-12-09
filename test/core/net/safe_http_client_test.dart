@@ -1037,6 +1037,44 @@ void main() {
         }
       });
 
+      test('says what is coming before the file is touched', () async {
+        serveFile('/film', body);
+        target().writeAsBytesSync(body.sublist(0, 80000));
+        final told = <(int, int?, String?, int)>[];
+        void note(int from, int? total, String? validator) =>
+            told.add((from, total, validator, target().lengthSync()));
+
+        // The rest of the same file...
+        await client.download(
+          at('/film'),
+          target(),
+          maxBytes: 1000000,
+          resume: const ResumeFrom(length: 50000, validator: '"v1"'),
+          onSaving: note,
+        );
+        // ...and a file that is another one by now, which comes whole.
+        await client.download(
+          at('/film'),
+          target(),
+          maxBytes: 1000000,
+          resume: const ResumeFrom(length: 50000, validator: '"v0"'),
+          onSaving: note,
+        );
+        // Nothing is said where nothing is written.
+        await client.download(
+          at('/nothing'),
+          target(),
+          maxBytes: 1000000,
+          resume: ResumeFrom.start,
+          onSaving: note,
+        );
+
+        expect(told, [
+          (50000, 300000, '"v1"', 80000),
+          (0, 300000, '"v1"', 300000),
+        ]);
+      });
+
       test('a download that is not one to take up again is as it was',
           () async {
         serveFile('/film', body);
