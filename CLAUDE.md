@@ -181,7 +181,7 @@ Each phase is split into small increments, each with its own commit message (sec
 
 - mpv set up with scripting off (`load-scripts=no`), no yt-dlp hook (`ytdl=no`), no user config (`config=no`), and no unsafe playlists.
 - FFmpeg protocol whitelist limited to `http,https,tcp,tls,crypto`.
-- A video the user downloaded is played from the disk by its path, never as a `file://` address, and the protocol whitelist stays as it is. The player is given such a path only after the app found the file to be a saved video: in the downloads folder, a regular file, with an extension of the whitelist, and starting as a video file does. A list or a text saved under a video's name is refused.
+- A video the user downloaded is played from the disk by its path, never as a `file://` address, and the protocol whitelist stays as it is. The player is given such a path only after the app found the file to be a saved video: in the downloads folder, a regular file, with an extension of the whitelist, and starting as a video file does; and the player is told to read it as that one kind of video file and as nothing else. A list or a text saved under a video's name is refused.
 - Verify the exact option names against current mpv and media_kit docs.
 
 **Network**
