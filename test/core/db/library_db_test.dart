@@ -172,6 +172,8 @@ void main() {
           row['name'],
       ];
       expect(tables, [
+        'download_subtitles',
+        'downloads',
         'episodes',
         'file_meta',
         'files',
@@ -863,7 +865,7 @@ void main() {
       addTearDown(upgraded.close);
       final db = upgraded.db;
 
-      expect(db.userVersion, 7);
+      expect(db.userVersion, LibraryDb.schemaVersion);
       expect(db.select('SELECT title FROM my_list').single.values, [3]);
       expect(db.select('SELECT url FROM watch_history'), hasLength(1));
       // What is new starts empty: nothing was taken out so far.
@@ -879,6 +881,84 @@ void main() {
         ..execute('INSERT INTO my_list_gone (title, gone_at) VALUES (3, 8)')
         ..execute('DELETE FROM titles WHERE id = 3');
       expect(db.select('SELECT 1 FROM my_list_gone'), isEmpty);
+    });
+
+    test('made by version 7 is upgraded and keeps what it held', () {
+      final old = LibraryDb.openAt(path, 7);
+      old.db
+        ..execute(
+          'INSERT INTO titles (id, kind, name, year, tmdb_id, added_at) '
+          "VALUES (3, 0, 'Tenet', 2020, 577922, 9)",
+        )
+        ..execute('INSERT INTO my_list (title, added_at) VALUES (3, 5)')
+        ..execute(
+          'INSERT INTO watch_history (url, watched_at, position_ms, '
+          "duration_ms) VALUES ('http://a.test/t.mkv', 7, 1000, 5000)",
+        )
+        ..execute("INSERT INTO marks (name, value) VALUES ('x', 4)");
+      expect(old.db.userVersion, 7);
+      expect(
+        old.db.select("SELECT 1 FROM sqlite_schema WHERE name = 'downloads'"),
+        isEmpty,
+      );
+      old.close();
+
+      final upgraded = LibraryDb.open(path);
+      addTearDown(upgraded.close);
+      final db = upgraded.db;
+
+      expect(db.userVersion, 8);
+      expect(db.select('SELECT title FROM my_list').single.values, [3]);
+      expect(db.select('SELECT url FROM watch_history'), hasLength(1));
+      expect(db.select('SELECT value FROM marks').single.values, [4]);
+      // What is new starts empty: nothing was saved so far.
+      for (final table in const ['downloads', 'download_subtitles']) {
+        expect(
+          db.select('SELECT count(*) AS n FROM $table').single['n'],
+          0,
+          reason: table,
+        );
+      }
+
+      // A video is saved once, in a state the app knows, and its subtitle
+      // files go with it.
+      db
+        ..execute(
+          'INSERT INTO downloads (id, url, label, title, root, folder, name, '
+          "added_at) VALUES (1, 'http://a.test/t.mkv', 'Tenet', 'Tenet', "
+          r"'C:\d', 'Tenet (2020)', 't.mkv', 9)",
+        )
+        ..execute(
+          'INSERT INTO download_subtitles (download, url, name) '
+          "VALUES (1, 'http://a.test/t.srt', 't.srt')",
+        );
+      expect(
+        db.select('SELECT state, received FROM downloads').single.values,
+        [0, 0],
+      );
+      expect(
+        () => db.execute(
+          'INSERT INTO downloads (url, label, title, root, folder, name, '
+          "added_at) VALUES ('http://a.test/t.mkv', 'x', 'x', 'x', 'x', "
+          "'x.mkv', 9)",
+        ),
+        throwsA(isA<SqliteException>()),
+      );
+      expect(
+        () => db.execute('UPDATE downloads SET state = 4'),
+        throwsA(isA<SqliteException>()),
+      );
+      expect(
+        () => db.execute('UPDATE download_subtitles SET state = 3'),
+        throwsA(isA<SqliteException>()),
+      );
+      // It does not hang on the index: a title or a source may go.
+      db
+        ..execute('DELETE FROM titles')
+        ..execute('DELETE FROM sources');
+      expect(db.select('SELECT 1 FROM downloads'), hasLength(1));
+      db.execute('DELETE FROM downloads');
+      expect(db.select('SELECT 1 FROM download_subtitles'), isEmpty);
     });
 
     test('made by a newer app is refused and left alone', () {

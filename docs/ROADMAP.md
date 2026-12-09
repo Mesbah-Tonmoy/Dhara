@@ -442,6 +442,11 @@ Done:
   file is still the same (`Range` with `If-Range`), writes a rest only
   if it is the one asked for, and starts again otherwise. The brief has
   its line under Network. Nothing calls it for a video yet.
+- **(3), 2026-12-10.** Schema version 8: the tables `downloads` and
+  `download_subtitles`, and `DownloadStore`, which gives a video and its
+  subtitle files their names on the disk when they are added and keeps
+  how far each one is. A 1.3.0 cannot open a library at version 8. Nothing
+  fills the tables yet.
 
 ### 7. The user's data on several PCs
 

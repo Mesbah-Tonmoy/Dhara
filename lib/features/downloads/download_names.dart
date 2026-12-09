@@ -136,6 +136,40 @@ String? savedVideoName(String serverName) =>
 String? savedSubtitleName(String serverName) =>
     _savedName(serverName, subtitleFileExtensions);
 
+/// How long the part of a subtitle file's name may be that tells it from
+/// the others of its video ("en", "eng.forced").
+const maxSubtitleTagLength = 40;
+
+/// The name a subtitle file is saved under beside its video, which is
+/// saved as [videoName] (a name from [savedVideoName]): the video's name
+/// with what the server's name for the subtitle file adds to its name for
+/// the video. Beside "Film.mkv", "film.en.srt" on the server is
+/// "Film.en.srt" on the disk. A subtitle file with a name of its own keeps
+/// that as the addition. `null` unless the extension is a subtitle's
+/// ([subtitleFileExtensions]).
+String? subtitleNameBeside(
+  String videoName, {
+  required String serverVideo,
+  required String serverSubtitle,
+}) {
+  final subtitle = _lastPart(serverSubtitle);
+  final extension = _extensionOf(subtitle);
+  if (!subtitleFileExtensions.contains(extension)) return null;
+  String stemOf(String name) {
+    final dot = name.lastIndexOf('.');
+    return dot < 0 ? name : name.substring(0, dot);
+  }
+
+  final own = stemOf(subtitle);
+  final video = stemOf(_lastPart(serverVideo));
+  final added = own.toLowerCase().startsWith(video.toLowerCase())
+      ? own.substring(video.length)
+      : own;
+  final tag = safeNamePart(added, maxLength: maxSubtitleTagLength);
+  final stem = stemOf(videoName);
+  return tag == null ? '$stem.$extension' : '$stem.$tag.$extension';
+}
+
 /// The folder the videos of one title are saved in, inside the downloads
 /// folder: "Vivarium (2019)", "The Bay". [title] is text of a file name or
 /// of a metadata provider.
@@ -192,7 +226,7 @@ bool _startsAtRoot(String path) => path.startsWith(RegExp(r'[\\/]'));
 /// downloads folder [root], with the system's [separator] between them.
 ///
 /// [folder] and [name] must be names this file made ([titleFolderName],
-/// [savedVideoName], [savedSubtitleName], [numberedName]); the result is
+/// [savedVideoName], [subtitleNameBeside], [numberedName]); the result is
 /// checked all the same, and an [ArgumentError] says that it would not
 /// lie inside [root].
 String downloadPath(

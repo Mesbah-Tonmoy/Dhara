@@ -67,8 +67,8 @@ class LibraryDbException implements Exception {
 
 /// The app's one SQLite database: every video found on the sources, their
 /// subtitles, how far each source has been crawled, where each video was
-/// left, the films and shows those videos are copies of, and what the user
-/// watched and put on My List.
+/// left, the films and shows those videos are copies of, what the user
+/// watched and put on My List, and the videos saved to the disk.
 ///
 /// `package:sqlite3` is synchronous, so outside tests this is used from the
 /// library isolate only, never from the UI.
@@ -167,7 +167,7 @@ class LibraryDb {
 
   /// The schema this version of the app reads and writes. Raise it together
   /// with a new entry in [_migrations].
-  static const schemaVersion = 7;
+  static const schemaVersion = 8;
 
   /// The versions that leave much of the file empty when a library is
   /// upgraded to them.
@@ -248,7 +248,49 @@ const _migrations = [
   _schemaV5,
   _schemaV6,
   _schemaV7,
+  _schemaV8,
 ];
+
+/// Videos saved to the disk (lib/features/downloads).
+const _schemaV8 = '''
+-- A video the user asked to have on the disk: waiting, being fetched, or
+-- there. A row holds what it takes to show and to play the video by
+-- itself, since the video may be gone from the index by then and its
+-- server from the list. The index knows nothing of these rows, and a
+-- snapshot does not carry them.
+CREATE TABLE downloads (
+  id INTEGER PRIMARY KEY,
+  url TEXT NOT NULL UNIQUE,         -- the video's address, as playback has it
+  label TEXT NOT NULL,              -- "The Bay · S1 · E2"
+  title TEXT NOT NULL,              -- the film or show: names its folder
+  season INTEGER,
+  episode INTEGER,
+  height INTEGER,                   -- of the picture, if the name tells
+  root TEXT NOT NULL,               -- the downloads folder it went to
+  folder TEXT NOT NULL,             -- the title's folder in that
+  name TEXT NOT NULL,               -- the file in that; ".part" behind it
+                                    -- until it is whole
+  size INTEGER,                     -- of the whole file, once known
+  received INTEGER NOT NULL DEFAULT 0,  -- bytes on the disk that are good
+  validator TEXT,                   -- what the server called that version
+  -- 0 in the queue, 1 stopped by the user, 2 failed, 3 whole.
+  state INTEGER NOT NULL DEFAULT 0 CHECK (state IN (0, 1, 2, 3)),
+  error TEXT,                       -- why it failed, as shown
+  added_at INTEGER NOT NULL,
+  done_at INTEGER
+) STRICT;
+
+-- The subtitle files saved beside a video.
+CREATE TABLE download_subtitles (
+  id INTEGER PRIMARY KEY,
+  download INTEGER NOT NULL REFERENCES downloads (id) ON DELETE CASCADE,
+  url TEXT NOT NULL,
+  name TEXT NOT NULL,               -- the file, in the video's folder
+  -- 0 to fetch, 1 saved, 2 given up.
+  state INTEGER NOT NULL DEFAULT 0 CHECK (state IN (0, 1, 2))
+) STRICT;
+CREATE INDEX download_subtitles_download ON download_subtitles (download);
+''';
 
 /// What was taken out, for copies of the app on other PCs
 /// (lib/features/sync).
