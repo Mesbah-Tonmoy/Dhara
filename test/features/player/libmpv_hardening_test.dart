@@ -4,6 +4,9 @@
 // `flutter build windows` has run at least once on this machine.
 import 'dart:io';
 
+import 'package:dhara/features/downloads/download_names.dart';
+import 'package:dhara/features/downloads/saved_video.dart';
+import 'package:dhara/features/downloads/video_signature.dart';
 import 'package:dhara/features/player/secure_player.dart';
 import 'package:dhara/features/player/subtitle_file.dart';
 import 'package:dhara/features/player/track_options.dart';
@@ -24,6 +27,13 @@ File? _findLibmpv() {
 final _sampleVideo = File(
   r'C:\Windows\ImmersiveControlPanel\SystemSettings\Assets'
   r'\SDRSampleAccessibility.mkv',
+);
+
+/// An MP4 that ships with Windows, for what FFmpeg reads.
+final _sampleMp4 = File(
+  r'C:\Windows\SystemApps'
+  r'\Microsoft.Windows.CloudExperienceHost_cw5n1h2txyewy\media'
+  r'\oobe-intro.mp4',
 );
 
 void main() {
@@ -271,6 +281,176 @@ void main() {
         timeout: const Timeout(Duration(seconds: 30)),
       );
     }
+
+    // A video the user downloaded is played from the disk. What was saved
+    // came from a server, and need not be a video.
+    group('a saved file', () {
+      late Directory downloads;
+
+      setUp(() {
+        downloads = Directory.systemTemp.createTempSync('dhara_libmpv_saved_');
+      });
+
+      tearDown(() => downloads.deleteSync(recursive: true));
+
+      File save(String name, List<int> bytes) => File(
+        '${downloads.path}${Platform.pathSeparator}$name',
+      )..writeAsBytesSync(bytes);
+
+      /// Opens [path] with the player set to [options] first, and says
+      /// how long what it opened is: nothing if it opened nothing.
+      Future<Duration> opened(String path, Map<String, String> options) async {
+        for (final option in options.entries) {
+          await native.setProperty(option.key, option.value);
+        }
+        // Whichever comes first: it is open, or the player says it cannot
+        // open it (so that a refusal need not be waited out).
+        final refused = player.stream.error.first.then((_) => Duration.zero);
+        final loaded = player.stream.duration.firstWhere(
+          (d) => d > Duration.zero,
+        );
+        await player.open(Media(path), play: false);
+        final duration = await Future.any([loaded, refused]).timeout(
+          const Duration(seconds: 4),
+          onTimeout: () => Duration.zero,
+        );
+        await player.stop();
+        return duration;
+      }
+
+      test(
+        'plays by its path, read as the container it is, with the '
+        'protocol whitelist as it stands',
+        () async {
+          await hardenPlayer(player);
+          for (final (sample, container) in [
+            (_sampleVideo, VideoContainer.matroska),
+            if (_sampleMp4.existsSync()) (_sampleMp4, VideoContainer.mp4),
+          ]) {
+            final name = savedVideoName(
+              sample.path.split(Platform.pathSeparator).last,
+            )!;
+            final file = save(name, sample.readAsBytesSync());
+            final saved = await checkSavedVideo(
+              file.path,
+              folder: downloads.path,
+            );
+            expect(saved.container, container);
+            expect(
+              await opened(saved.path, saved.container.mpvOptions),
+              greaterThan(Duration.zero),
+              reason: name,
+            );
+            // Read as another container it is not read at all.
+            final other = container == VideoContainer.matroska
+                ? VideoContainer.mp4
+                : VideoContainer.matroska;
+            expect(await opened(saved.path, other.mpvOptions), Duration.zero);
+          }
+          // The whitelist was not widened for it.
+          expect(
+            await native.getProperty('stream-lavf-o'),
+            contains('protocol_whitelist=http,https,tcp,tls,crypto'),
+          );
+        },
+        skip: _sampleVideo.existsSync() ? false : 'no sample video on this PC',
+        timeout: const Timeout(Duration(seconds: 60)),
+      );
+
+      for (final (kind, text) in const [
+        ('a playlist', '#EXTM3U\n@\n'),
+        ('an edit list', '# mpv EDL v0\n@\n'),
+        (
+          'a cue sheet',
+          'REM free\nFILE "@" WAVE\nTRACK 01 AUDIO\nINDEX 01 00:00:00\n',
+        ),
+      ]) {
+        test(
+          '$kind saved under a video\'s name is refused by the check, and '
+          'not followed by a player told what to read',
+          () async {
+            await hardenPlayer(player);
+            final list = save(
+              'film.mkv',
+              text.replaceFirst('@', _sampleVideo.path).codeUnits,
+            );
+
+            // Left to itself the player follows it, to another file of
+            // this PC: what stops it below is the app, not mpv.
+            expect(
+              await opened(list.path, anyContainerMpvOptions),
+              greaterThan(Duration.zero),
+            );
+
+            await expectLater(
+              checkSavedVideo(list.path, folder: downloads.path),
+              throwsA(
+                isA<SavedVideoError>().having(
+                  (error) => error.problem,
+                  'problem',
+                  SavedVideoProblem.notAVideo,
+                ),
+              ),
+            );
+            // And were it handed over all the same, as any container:
+            for (final container in VideoContainer.values) {
+              expect(
+                await opened(list.path, container.mpvOptions),
+                Duration.zero,
+                reason: '$container',
+              );
+            }
+            // After a saved file, an address is left to the player again.
+            expect(
+              await opened(_sampleVideo.path, anyContainerMpvOptions),
+              greaterThan(Duration.zero),
+            );
+          },
+          skip: _sampleVideo.existsSync()
+              ? false
+              : 'no sample video on this PC',
+          timeout: const Timeout(Duration(seconds: 120)),
+        );
+      }
+
+      test(
+        'a folder with a video\'s name is refused by the check, which is '
+        'all that keeps the player from what lies in it',
+        () async {
+          await hardenPlayer(player);
+          final folder = Directory(
+            '${downloads.path}${Platform.pathSeparator}season.mkv',
+          )..createSync();
+          File(
+            '${folder.path}${Platform.pathSeparator}film.mkv',
+          ).writeAsBytesSync(_sampleVideo.readAsBytesSync());
+
+          // Given a folder, the player plays the files in it, and being
+          // told a reader does not change that.
+          expect(
+            await opened(folder.path, anyContainerMpvOptions),
+            greaterThan(Duration.zero),
+          );
+          expect(
+            await opened(folder.path, VideoContainer.matroska.mpvOptions),
+            greaterThan(Duration.zero),
+          );
+
+          await expectLater(
+            checkSavedVideo(folder.path, folder: downloads.path),
+            throwsA(
+              isA<SavedVideoError>().having(
+                (error) => error.problem,
+                'problem',
+                SavedVideoProblem.notAVideoFile,
+              ),
+            ),
+          );
+        },
+        skip: _sampleVideo.existsSync() ? false : 'no sample video on this PC',
+        timeout: const Timeout(Duration(seconds: 30)),
+      );
+    });
   }, skip: libmpv == null ? 'libmpv-2.dll not built yet' : false);
 
   // In this process, after the checks above (see the note in that file).

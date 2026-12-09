@@ -22,7 +22,7 @@ The full project brief lives in [BRIEF.md](../BRIEF.md) (mirrored in
 | 6. Real UI | Under way: design tokens and window scale, the shared widgets, the app shell (own title bar, navigation rail), the frameless window, My List and watch history in the database, Home (banner, Continue Watching, rows of posters), the page of a title (film, or show with its episodes), film details from TMDB (genres, length, director, cast), search and browse, and the Anime page with AniList's covers are in; see [Shell and window](#shell-and-window), [Home](#home), [Title page](#title-page), [Search and browse](#search-and-browse) and [Anime](#anime). My List and History have their page, and so has Settings; Server Discovery, Library index, "Titles and matching", Needs review and the TMDB key dialog have the new look; the keyboard reaches everything (see [Keyboard](#keyboard)); the library's reads were timed on the real library and made faster. Frame rate while scrolling and cold start were measured in Phase 7 (see [Keeping frames cheap](#keeping-frames-cheap)). **Not yet looked at in the real Windows build:** the pages restyled last (they were checked as pictures drawn by the widget tests) |
 | 7. Smart playback | Done in code and in automated tests, and tried in the running app against a web server on this PC that can be slow, stall, drop the connection or send no video: the player is set up for streaming (buffer size and hardware decoding in Settings), seeks to keyframes where that is quicker, has an info panel, a title's copies are pinged live, Settings has a preferred quality and the languages a video starts in, Play starts on the fastest copy, a video that stalls goes on from another copy by itself, the next episode's copy is chosen before this one ends, and files of Emby and Jellyfin servers are fetched with a session; see [Smart playback](#smart-playback) and what was [measured](#measured-in-phase-7). Tried on real BDIX servers on 2026-11-17 (two folder-listing servers and an Emby server answering, one h5ai server down): see [Tried on real servers](#tried-on-real-servers). **Not yet tried there:** a server that stalls in the middle of a video (it cannot be made to), and a real Dolby TrueHD file |
 | 8. Packaging, security review and docs | Done: the app was gone through against section 7 of the brief ([security-review.md](security-review.md)), there is a per-user installer with a checksum (see [Installer](#installer)), and the README is there in English and Bangla, with how to keep the player up to date and a list of what to try by hand ([manual-test.bn.md](manual-test.bn.md)). On 2026-11-18 the libmpv of 2023 was replaced by a current build (see [Player hardening](#player-hardening)). **Not yet tried:** the installer on a PC without the Visual C++ runtime, an update over an older version, and the newer libmpv on real BDIX servers. The installer is to be made again after the PC it was built on is reset |
-| 9 | Not started |
+| 9. Downloads for offline viewing | Under way since 2026-12-10 (the plan and its eight steps are in [ROADMAP.md](ROADMAP.md), point 6). In so far: what a file is called on the disk, and the check a saved file has to pass before the player is given its path; see [Downloads](#downloads). Nothing is fetched, saved or played from the disk yet |
 | Production build (version 1.1.0, 2026-11-24) | Done: one code, two builds. The installer holds the production build, which fills its library by itself on its first start (a snapshot fetched from the address it was built with, or one that came in the installer), finds the servers that answer, carries a TMDB key if it was built with one, looks titles up and reads the servers again by itself. Tried with real builds, with test installers the script made and with the user's snapshot on Google Drive; see [The first start of a production build](#the-first-start-of-a-production-build). **Not yet tried:** an installer run on a second PC, a build with a real TMDB key (none was used: the PC is to be set up anew first), and matching in a production build against TMDB itself |
 | The user's data on several PCs (version 1.3.0, 2026-11-26) | Done in code and in automated tests: with a sync folder named in Settings, My List, the watch history and where videos were left are merged with what other copies of the app wrote there, and written out for them (the library database is at schema version 7 for it); see [The user's data on several PCs](#the-users-data-on-several-pcs). **Not yet tried:** a folder that a cloud program carries between two real PCs |
 | Updates from inside the app (version 1.2.0, 2026-11-25) | Done in code and in automated tests: a production build that was given an address and a key asks once a day whether a newer version exists and says so; on a click it fetches the installer, checks it against the signed notice, starts it and closes; see [Updates from inside the app](#updates-from-inside-the-app). How to make such a release is in the [README](../README.md#building-it), and what to try by hand in [manual-test.bn.md](manual-test.bn.md). **Not yet tried:** any of it in a real build against a real address (it needs a notice and an installer put on a host, and a key, which are the user's to make), an update over an older version, and whether Google Drive hands an `.exe` to a program as it does the snapshot |
@@ -1895,6 +1895,104 @@ there is said and tried again; stopping leaves the file; a row of changes
 makes one sync, a little later; and, with each library in a background
 isolate of its own and its file on disk as in the app, what one PC knows
 crosses to the other.
+
+## Downloads
+
+Phase 9, under way since 2026-12-10; the plan and its steps are in
+[ROADMAP.md](ROADMAP.md), point 6. A film or an episode will be saved to
+the disk on a click and played from there without a connection. What is
+in so far is the ground the rest stands on: the name of a file on the
+disk, and the look at a saved file before the player gets it. Nothing
+fetches, saves or plays a file yet.
+
+### Names on the disk
+
+`lib/features/downloads/download_names.dart`; it works on text alone and
+opens nothing. A name on a server and the name of a title are text
+somebody else wrote, and nothing of them reaches a path but through here.
+
+- `safeNamePart` makes one part of a path of any text: what parts a path
+  or is forbidden in a name on Windows (`<>:"/\|?*`) becomes a space;
+  control characters, marks that turn the direction text is shown in and
+  halves of a character are taken out; spaces and dots at both ends go
+  (so `..` is no name at all); a name Windows keeps for a device (`CON`,
+  `NUL`, `COM1` …) gets a `_` in front; and it is cut to a length.
+- `savedVideoName` is that for the name a server gives a video, with the
+  extension in lower case, and gives nothing unless the extension is one
+  of the twelve of the index (`videoFileExtensions`): `film.mkv.exe` has
+  no name to be saved under. `savedSubtitleName` does the same for the
+  four subtitle types the player takes.
+- `titleFolderName` names the folder the videos of one title lie in
+  ("Vivarium (2019)"), and `downloadPath` puts the downloads folder, that
+  folder and the file's name together. It takes only parts that are
+  already safe and checks the result once more with `liesInside`, which
+  says whether a path lies inside a folder going by the text of both (no
+  `..`, no `.`, every part of the folder at the start).
+- A file being fetched will carry `.part` at its end.
+
+A title's folder may be 80 characters long and a file's name 120 before
+its extension, so a path stays under 260 characters in a downloads folder
+of ordinary depth.
+
+### Is it a video
+
+What a server sends under a video's name need not be a video, and the
+player goes by what a file holds, not by its name. Tried on 2026-11-26 and
+2026-12-10 with the libmpv the app ships, hardened as the app hardens it:
+
+- **A file of this PC plays under the protocol whitelist as it is.** mpv
+  reads a path with a reader of its own, not with FFmpeg's `file`
+  protocol, and media_kit hands the path over as it is. So nothing is
+  added to `http,https,tcp,tls,crypto`, and no `file://` address is ever
+  made.
+- **A list on the disk is followed.** A text saved as `film.mkv` that is
+  a playlist (`#EXTM3U`), one of mpv's edit lists (`# mpv EDL v0`) or a
+  cue sheet made the player open the file of this PC the list named; a
+  playlist naming an http address made it fetch that address; and given
+  a folder's path it played what lay in the folder.
+  `load-unsafe-playlists=no` stops this for a list that comes over http
+  (the tests of [Player hardening](#player-hardening)), not for one that
+  lies on the disk.
+- `access-references=no`, mpv's option against following anything, cannot
+  be used: media_kit's `open` itself gives mpv a short list, and with
+  that option nothing opens at all.
+
+So two things stand between a saved file and the player, in
+`lib/features/downloads/`:
+
+- **The check** (`checkSavedVideo`, `saved_video.dart`). The path must lie
+  inside the downloads folder, also once every link on the way is
+  followed; be a file and no link; have a name with a video's extension;
+  and start as a video file does (`videoContainerOf`,
+  `video_signature.dart`): Matroska/WebM, MP4/MOV, AVI, ASF (WMV), FLV,
+  an MPEG program or video stream, or an MPEG transport stream, each told
+  by bytes at a fixed place. A list is text and starts as one; an MP4's
+  first byte is a zero, which no text has (a cue sheet can begin `REM
+  free`, and `free` is the name of an MP4 box). Only this check makes a
+  `SavedVideo`, the one thing the player will take a path from.
+- **The reader** (`VideoContainer.mpvOptions`). The player is told to
+  read a saved file as the container the check found and as nothing
+  else: `demuxer=mkv`, or `demuxer=lavf` with `demuxer-lavf-format` naming
+  the one reader of FFmpeg's. A reader of video files follows no list, so
+  a list that got past the check (the four bytes before the first packet
+  of an M2TS file can be anything) is not opened as one. Before anything
+  else is opened the two options are emptied again
+  (`anyContainerMpvOptions`).
+
+`test/features/player/libmpv_hardening_test.dart` shows both against the
+real library: a saved Matroska file and a saved MP4 play by their path,
+each read as what it is and not at all as the other; a playlist, an edit
+list and a cue sheet saved as `film.mkv` are followed by a player left to
+itself, refused by the check, and opened by no reader. A folder is
+another matter: the player plays what lies in one whatever reader it is
+told, so there the check is all there is (a saved video must be a file,
+and no link). **Tried with real files:** Matroska and MP4 only. The names of
+FFmpeg's other readers (`avi`, `asf`, `flv`, `mpeg`, `mpegvideo`,
+`mpegts`) are its documented ones, and a file of each kind is still to be
+played.
+
+A file that does not start as one of these is not kept as a download; it
+can still be streamed.
 
 ## Titles and metadata
 

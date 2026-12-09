@@ -393,6 +393,51 @@ Seen while this was built, and left as it is:
   and playing the saved file (today the player is only ever given an
   http(s) address). It gets its own plan, six to eight increments.
 
+Agreed with the user on 2026-12-10 (the plan, and four lines for the brief,
+each written into it with the increment that needs it):
+
+- **Playing a saved file:** by its path, with the protocol whitelist as it
+  is (mpv reads a file of this PC by itself; tried). Only after the app
+  looked at the file: in the downloads folder, a regular file, a video's
+  extension, and starting as a video file does. A list saved under a
+  video's name would otherwise be followed by the player (tried too).
+- **Where:** `Downloads\Dhara` unless the user picks another folder in
+  Settings; one folder per title; the server's name made safe; `.part`
+  until a file is whole.
+- **Fetching:** through `SafeHttpClient`, with `Range` and `If-Range` so
+  that a broken download goes on only if the file is still the same; two
+  at a time (one to three in Settings), the rest in a queue; in a
+  background isolate; three tries, then "Failed". Files of Emby and
+  Jellyfin servers with the session of `MediaSessions`, which is never
+  saved. The subtitle files the library knows of come along.
+- **Kept in** the library database (schema version 8, a table of its
+  own): a download keeps its own label, so it outlives its server's entry
+  in the index. Positions and history stay under the video's address on
+  its server, and so travel with the sync of point 7.
+- **Shown** on a Downloads page of the rail, in a pill in the title bar,
+  and on the buttons of a title's page. The folder is shown with a button
+  that copies its path; no program is started to open it.
+- Both builds get it.
+
+The increments: (1) safe names and the check of a saved file; (2)
+resuming in `SafeHttpClient`; (3) the database; (4) the queue and what
+fetches; (5) the Downloads page, the pill and Settings; (6) the buttons
+on a title's page and in the list of copies; (7) playing a saved video;
+(8) docs, the manual test list, the security review, version 1.4.0, and
+a try of the whole way with a test copy.
+
+Done:
+
+- **(1), 2026-12-10.** What a file is called on the disk
+  (`lib/features/downloads/download_names.dart`) and the check a saved
+  file passes before the player gets its path (`saved_video.dart`,
+  `video_signature.dart`). The brief has its lines under Player and
+  Files. Found while building it: a cue sheet is followed like a
+  playlist, and a look at a file's first bytes cannot be made tight for
+  every container, so the player is also told which one reader to read a
+  saved file with (see "Is it a video" in DEVELOPMENT.md). Nothing is
+  fetched or played from the disk yet.
+
 ### 7. The user's data on several PCs
 
 - Wanted: free. What has to travel is small (My List, history and resume

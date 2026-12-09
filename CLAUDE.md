@@ -181,6 +181,7 @@ Each phase is split into small increments, each with its own commit message (sec
 
 - mpv set up with scripting off (`load-scripts=no`), no yt-dlp hook (`ytdl=no`), no user config (`config=no`), and no unsafe playlists.
 - FFmpeg protocol whitelist limited to `http,https,tcp,tls,crypto`.
+- A video the user downloaded is played from the disk by its path, never as a `file://` address, and the protocol whitelist stays as it is. The player is given such a path only after the app found the file to be a saved video: in the downloads folder, a regular file, with an extension of the whitelist, and starting as a video file does. A list or a text saved under a video's name is refused.
 - Verify the exact option names against current mpv and media_kit docs.
 
 **Network**
@@ -205,6 +206,7 @@ Each phase is split into small increments, each with its own commit message (sec
 
 - Sanitised file names, protection against path traversal, the extension whitelist, and nothing is ever executed or auto-opened.
 - Exception: on the user's click a production build starts the installer of a newer version that it fetched itself, after its size and SHA-256 were found to be the ones the signed update notice names. A file that fails that check is refused and removed. Nothing else is ever started.
+- Downloads: on the user's click a video and the subtitle files that belong to it are saved in the downloads folder (the user's Downloads folder unless they pick another), under a name the app makes: the server's name with everything unsafe taken out, an extension of the whitelist, and the whole path checked to lie inside that folder. Until it is whole it is a `.part` file. A saved file is only ever played by the app's own player.
 
 **Secrets**
 

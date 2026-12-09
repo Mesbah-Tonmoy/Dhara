@@ -249,6 +249,53 @@ void main() {
       });
     });
 
+    test('a file of this PC reaches the player as a saved video only after '
+        'its check, and the protocol whitelist is set in one place', () {
+      const checkFile = 'lib/features/downloads/saved_video.dart';
+      // Only the check makes a saved video...
+      expect(
+        _hits(lib, RegExp(r'\bSavedVideo\._\(')).map((hit) => hit.file).toSet(),
+        {checkFile},
+      );
+      expect(_hits(lib, RegExp(r'SavedVideo\.forTest\(')), hasLength(1));
+      // ...and it looks at where the file lies, at what it is, at its
+      // name and at how it starts.
+      final check = File(checkFile).readAsStringSync();
+      for (final step in const [
+        'if (!liesInside(folder, path)) {',
+        'if (mediaKindOf(name) != MediaKind.video) {',
+        'await FileSystemEntity.type(path, followLinks: false)',
+        'if (!liesInside(realFolder, realPath)) {',
+        'final container = videoContainerOf(head);',
+        'return SavedVideo._(path, container);',
+      ]) {
+        expect(check, contains(step));
+      }
+      // The reader the player is told to use for it is named in one
+      // place, and is a reader of video files.
+      expect(
+        _hits(
+          lib,
+          RegExp(r"'demuxer(-lavf-format)?'"),
+        ).map((hit) => hit.file).toSet(),
+        {'lib/features/downloads/video_signature.dart'},
+      );
+      // The whitelist is not touched for it: it is set where it always
+      // was, from the one list (which `secure_player_test.dart` knows
+      // by heart).
+      expect(
+        _hits(lib, RegExp('protocol_whitelist')).map((hit) => hit.file).toSet(),
+        {'lib/features/player/secure_player.dart'},
+      );
+      expect(
+        _hits(
+          lib,
+          RegExp(r'\ballowedPlayerProtocols\b'),
+        ).map((hit) => hit.file).toSet(),
+        {'lib/features/player/secure_player.dart'},
+      );
+    });
+
     test('libmpv is loaded from the folder of the program, by its path', () {
       // Without a path media_kit takes one from an environment variable.
       final calls = _hits(lib, RegExp(r'MediaKit\.ensureInitialized\((.*)$'));
@@ -286,6 +333,9 @@ void main() {
           'lib/core/images/image_store.dart',
           'lib/core/images/remote_image.dart',
           'lib/core/net/safe_http_client.dart',
+          // Reads the first bytes of a saved video, to see that it is
+          // one, before the player is given its path.
+          'lib/features/downloads/saved_video.dart',
           'lib/features/metadata/anilist_client.dart',
           'lib/features/metadata/tmdb_client.dart',
           'lib/features/player/subtitle_file.dart',
