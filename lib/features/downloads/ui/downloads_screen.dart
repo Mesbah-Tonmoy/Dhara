@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:dhara/features/downloads/download_controller.dart';
 import 'package:dhara/features/downloads/download_store.dart';
 import 'package:dhara/features/downloads/download_words.dart';
+import 'package:dhara/features/sources/source_test_controller.dart';
 import 'package:dhara/shell/page_bleed.dart';
 import 'package:dhara/theme/tokens.dart';
 import 'package:dhara/widgets/buttons.dart';
@@ -73,6 +74,7 @@ class DownloadsScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final downloads = DownloadsScope.maybeOf(context);
+    final sources = SourcesScope.of(context).store.sources;
     const sides = EdgeInsets.only(
       left: PageInsets.contentLeft,
       right: DharaLayout.pageRight,
@@ -152,6 +154,7 @@ class DownloadsScreen extends StatelessWidget {
                       download: download,
                       activity: downloads.activityOf(download.id),
                       downloads: downloads,
+                      server: serverNameOf(download.url, sources),
                     ),
                   ),
                   _ => const SizedBox.shrink(),
@@ -172,11 +175,15 @@ class _DownloadRow extends StatelessWidget {
     required this.download,
     required this.activity,
     required this.downloads,
+    required this.server,
   });
 
   final Download download;
   final DownloadActivity? activity;
   final DownloadController downloads;
+
+  /// The name of the server it is fetched from, if that is still known.
+  final String? server;
 
   Future<void> _copyPath(BuildContext context) async {
     final String path;
@@ -245,6 +252,22 @@ class _DownloadRow extends StatelessWidget {
                     height: 1.4,
                     fontFeatures: const [FontFeature.tabularFigures()],
                     color: failed ? DharaColors.bad : DharaColors.text2,
+                  ),
+                ),
+                // Which copy it is: the file, and the server it is from.
+                Text(
+                  [
+                    download.name,
+                    if (server != null) 'from $server',
+                  ].join(' · '),
+                  key: Key('download-copy-of-$id'),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontFamily: DharaFonts.ui,
+                    fontSize: DharaType.xs,
+                    height: 1.5,
+                    color: DharaColors.text3,
                   ),
                 ),
                 if (!whole) ...[

@@ -213,40 +213,89 @@ void main() {
     expect(says(tester, 'download-copy-2'), 'Download');
     expect(button('download-copy-3'), findsNothing);
 
-    final copy = tester
+    // The film has two copies: which one is asked, the one Play would
+    // take first.
+    final best = tester
         .widget<DownloadButton>(find.byKey(const Key('details-download')))
         .copy;
     await tap(tester, 'details-download');
+    expect(find.byKey(const Key('download-choice')), findsOneWidget);
+    expect(store.all(), isEmpty);
+    expect(find.textContaining('Vivarium (2019) · 2 copies'), findsOneWidget);
+    final first = tester.getTopLeft(
+      find.byKey(Key('download-choice-${best.fileId}')),
+    );
+    final second = tester.getTopLeft(
+      find.byKey(Key('download-choice-${best.fileId == 1 ? 2 : 1}')),
+    );
+    expect(first.dy, lessThan(second.dy));
+    expect(
+      find.descendant(
+        of: find.byKey(Key('download-choice-${best.fileId}')),
+        matching: find.text('BEST'),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      tester.widget<Text>(find.byKey(const Key('download-choice-size-1'))).data,
+      '800 MB',
+    );
+    expect(
+      tester.widget<Text>(find.byKey(const Key('download-choice-size-2'))).data,
+      '8.8 GB',
+    );
 
-    final download = store.byUrl('${copy.url}')!;
+    // The smaller one, on server "a", is picked.
+    await tester.tap(find.byKey(const Key('download-choice-1')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('download-choice')), findsNothing);
+
+    final download = store.byUrl('http://10.0.0.1/f/vivarium.720p.mkv')!;
+    expect(store.all(), hasLength(1));
     expect(download.label, 'Vivarium (2019)');
     expect(download.folder, 'Vivarium (2019)');
-    expect(download.name, copy.name);
-    expect(download.size, copy.size);
-    expect(download.height, copy.height);
+    expect(download.name, 'vivarium.720p.mkv');
+    expect(download.size, 800 * _mb);
+    expect(download.height, 720);
     expect(download.root, _root);
-    final stem = copy.name.substring(0, copy.name.length - '.mkv'.length);
     expect(
       [for (final subtitle in download.subtitles) subtitle.name],
-      ['$stem.en.srt', '$stem.bn.srt'],
+      ['vivarium.720p.en.srt', 'vivarium.720p.bn.srt'],
     );
     expect(library.held.keys, [download.id]);
-    expect(toast(tester), 'Vivarium (2019) is being downloaded.');
+    expect(toast(tester), 'Vivarium (2019) is being downloaded from Server a.');
 
     // The page's button and the line of that copy say where it stands;
     // the other copy's line still offers it.
     expect(says(tester, 'details-download'), 'Downloading 0%');
-    expect(says(tester, 'download-copy-${copy.fileId}'), 'Downloading 0%');
-    expect(
-      says(tester, 'download-copy-${copy.fileId == 1 ? 2 : 1}'),
-      'Download',
-    );
+    expect(says(tester, 'download-copy-1'), 'Downloading 0%');
+    expect(says(tester, 'download-copy-2'), 'Download');
     await letToastGo(tester);
 
     // Asked for already: the button leads to Downloads, and adds nothing.
     await tap(tester, 'details-download');
     expect(find.byType(DownloadsScreen), findsOneWidget);
     expect(store.all(), hasLength(1));
+  });
+
+  testWidgets('picking no copy saves nothing', (tester) async {
+    await open(tester);
+    await tap(tester, 'details-download');
+    await tester.tap(find.byKey(const Key('download-choice-cancel')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('download-choice')), findsNothing);
+    expect(store.all(), isEmpty);
+    expect(says(tester, 'details-download'), 'Download');
+  });
+
+  testWidgets('a line of the list of copies saves that very copy, without '
+      'asking', (tester) async {
+    await open(tester);
+    await tap(tester, 'download-copy-2');
+    expect(find.byKey(const Key('download-choice')), findsNothing);
+    expect(store.byUrl('http://10.0.0.1/f/vivarium.2160p.mkv'), isNotNull);
+    expect(toast(tester), 'Vivarium (2019) is being downloaded from Server b.');
+    await letToastGo(tester);
   });
 
   testWidgets('another copy of a film that is saved is not saved by the '
@@ -309,7 +358,10 @@ void main() {
     expect(download.label, 'The Bay · S1 · E2');
     expect(download.folder, 'The Bay (2019)');
     expect((download.season, download.episode), (1, 2));
-    expect(toast(tester), 'The Bay · S1 · E2 is being downloaded.');
+    expect(
+      toast(tester),
+      'The Bay · S1 · E2 is being downloaded from Server a.',
+    );
     expect(says(tester, 'download-episode-1-2'), 'Downloading');
     expect(says(tester, 'download-episode-1-1'), 'Download');
     await letToastGo(tester);

@@ -1,8 +1,33 @@
 import 'package:dhara/features/downloads/download_controller.dart';
 import 'package:dhara/features/downloads/download_store.dart';
+import 'package:dhara/features/sources/source.dart';
 
 /// What the app says about a download, in the few words a line has room
 /// for. Text only: nothing here looks at the disk or the queue.
+
+/// The name of the source the video at [url] is on: the one whose address
+/// the video's begins with (the longest such address, if several do), or
+/// else the one source at that host and port. `null` if no source of the
+/// list fits, or more than one does equally.
+String? serverNameOf(String url, Iterable<Source> sources) {
+  final address = Uri.tryParse(url);
+  if (address == null) return null;
+  String? within;
+  var longest = 0;
+  final atHost = <String>{};
+  for (final source in sources) {
+    for (final base in source.baseUrls) {
+      if (base.host != address.host || base.port != address.port) continue;
+      atHost.add(source.name);
+      final text = '$base';
+      if (url.startsWith(text) && text.length > longest) {
+        within = source.name;
+        longest = text.length;
+      }
+    }
+  }
+  return within ?? (atHost.length == 1 ? atHost.single : null);
+}
 
 /// "850 KB", "320 MB", "1.4 GB".
 String bytesLabel(int bytes) {

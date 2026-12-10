@@ -1,6 +1,7 @@
 import 'package:dhara/features/downloads/download_controller.dart';
 import 'package:dhara/features/downloads/download_store.dart';
 import 'package:dhara/features/downloads/download_words.dart';
+import 'package:dhara/features/sources/source.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 Download _download({
@@ -179,6 +180,35 @@ void main() {
       ),
       isNull,
     );
+  });
+
+  test('the server a video is from is found by its address', () {
+    Source source(String name, String base) => Source(
+      id: name,
+      name: name,
+      type: SourceType.h5ai,
+      category: SourceCategory.mixed,
+      baseUrls: [Uri.parse(base)],
+    );
+    final sources = [
+      source('Films', 'http://10.0.0.1/films/'),
+      source('Films HD', 'http://10.0.0.1/films/hd/'),
+      source('Shows', 'http://10.0.0.1:8096/'),
+      source('Alone', 'http://10.0.0.9/media/'),
+    ];
+    expect(serverNameOf('http://10.0.0.1/films/a.mkv', sources), 'Films');
+    // The longest address that fits.
+    expect(serverNameOf('http://10.0.0.1/films/hd/a.mkv', sources), 'Films HD');
+    expect(
+      serverNameOf('http://10.0.0.1:8096/Videos/7/stream', sources),
+      'Shows',
+    );
+    // Elsewhere on a host that only one source is on.
+    expect(serverNameOf('http://10.0.0.9/other/a.mkv', sources), 'Alone');
+    // Elsewhere on a host two sources share: not to be told.
+    expect(serverNameOf('http://10.0.0.1/other/a.mkv', sources), isNull);
+    expect(serverNameOf('http://10.0.0.7/a.mkv', sources), isNull);
+    expect(serverNameOf('http://[', sources), isNull);
   });
 
   group('the title bar', () {

@@ -55,6 +55,8 @@ void main() {
     await tester.pumpWidget(
       testApp(
         db: db,
+        // The server at http://10.0.0.1/films/, which the videos are on.
+        sources: [testSource('films')],
         newDownloads: (_, sources) => controller = DownloadController(
           library: library,
           sources: sources,
@@ -120,6 +122,13 @@ void main() {
 
     // One at once: the first is being fetched, the second waits.
     expect(library.held.keys, [fetched.id]);
+    // Which copy each one is: its file, and the server it is from.
+    expect(
+      tester
+          .widget<Text>(find.byKey(Key('download-copy-of-${fetched.id}')))
+          .data,
+      'Arrival.mkv · from Server films',
+    );
     expect(status(tester, fetched.id), '0 B of 2.0 GB');
     expect(status(tester, waits.id), 'Waiting');
     expect(status(tester, paused.id), 'Paused · 1.0 GB of 2.0 GB');

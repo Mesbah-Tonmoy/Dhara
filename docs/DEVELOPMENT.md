@@ -2158,11 +2158,22 @@ into the user's. The player and the queue share one `MediaSessions`.
 `DownloadButton` (`lib/features/downloads/ui/download_button.dart`) is
 the one way a video gets into the queue. It stands
 
-- on a film's page beside My List, and saves the copy Play would take;
-- on every episode's line, as an icon, for the copy Play would take of
-  that episode (a show's page has no button of its own);
+- on a film's page beside My List;
+- on every episode's line, as an icon (a show's page has no button of
+  its own);
 - on every line of a list of copies, on the page and in the sheet of an
   episode's copies, for that very copy.
+
+**Which copy.** Where a film or an episode has one copy that can be
+saved, the first two save it. Where it has several, they ask
+(`showDownloadChoice`, `download_choice.dart`): the copies with their
+server, file name, quality and size, in the order playback would take
+them (`rankCopies`: a server that answered its last test, then the
+preferred quality, then the faster server), the first marked BEST.
+Nothing is added until one is picked. The message that follows names the
+server, and every line of the Downloads page says which file it is and
+which server it is from (`serverNameOf`: the source whose address the
+video's begins with).
 
 A trailer or a sample has none, nor has a file whose name on its
 server is not a video's (an Emby or Jellyfin item without an

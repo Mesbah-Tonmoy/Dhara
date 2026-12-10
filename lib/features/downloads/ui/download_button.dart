@@ -1,11 +1,15 @@
 import 'dart:async';
 
+import 'package:dhara/core/settings/settings_controller.dart';
 import 'package:dhara/features/downloads/download_controller.dart';
 import 'package:dhara/features/downloads/download_names.dart';
 import 'package:dhara/features/downloads/download_store.dart';
 import 'package:dhara/features/downloads/download_words.dart';
+import 'package:dhara/features/downloads/ui/download_choice.dart';
 import 'package:dhara/features/metadata/metadata_store.dart';
+import 'package:dhara/features/playback/copy_choice.dart';
 import 'package:dhara/features/playback/play.dart';
+import 'package:dhara/features/sources/source_test_controller.dart';
 import 'package:dhara/shell/shell_controller.dart';
 import 'package:dhara/widgets/buttons.dart';
 import 'package:dhara/widgets/icons.dart';
@@ -41,8 +45,9 @@ DownloadRequest downloadRequestFor(String title, TitleCopy copy, {int? year}) =>
 /// once it was asked for: "Download", then "Downloading 42%", "Paused",
 /// "Download failed" or "Downloaded".
 ///
-/// A click downloads [copy]. If [copy] or one of [sameVideo] (other copies
-/// of the same film or episode) is in the downloads already, the button
+/// A click downloads [copy]; with [sameVideo] (the other copies of the
+/// same film or episode) it first asks which of them (`showDownloadChoice`).
+/// If [copy] or one of [sameVideo] is in the downloads already, the button
 /// speaks of that one and a click leads to the Downloads page instead:
 /// the same video is not saved twice by accident. Where the page cannot be
 /// opened from (a sheet above the shell), a message says where it stands.
@@ -66,11 +71,41 @@ class DownloadButton extends StatelessWidget {
   final List<TitleCopy> sameVideo;
   final bool compact;
 
+  /// The copies of the video that can be saved: [copy] and those of
+  /// [sameVideo], each once.
+  List<TitleCopy> get _choices {
+    final seen = <int>{};
+    return [
+      for (final each in [copy, ...sameVideo])
+        if (canDownloadCopy(each) && seen.add(each.fileId)) each,
+    ];
+  }
+
   Future<void> _add(BuildContext context, DownloadController downloads) async {
-    final request = downloadRequestFor(title, copy, year: year);
+    // Said before anything is asked: there is nowhere to save to.
+    if (downloads.folder == null) {
+      ToastHost.show(context, DownloadProblem.noFolder.message);
+      return;
+    }
+    final sources = SourcesScope.read(context).store;
+    var chosen = copy;
+    final choices = _choices;
+    // Several copies of it: which one is the user's to say.
+    if (choices.length > 1) {
+      final picked = await showDownloadChoice(
+        context,
+        label: playLabel(title, copy, year: year),
+        copies: choices,
+        sources: sources,
+        preferred: SettingsScope.read(context).preferredQuality,
+      );
+      if (picked == null || !context.mounted) return;
+      chosen = picked;
+    }
+    final request = downloadRequestFor(title, chosen, year: year);
     final (download, problem) = await downloads.add(
       request,
-      fileId: copy.fileId,
+      fileId: chosen.fileId,
     );
     if (!context.mounted) return;
     if (download == null) {
@@ -79,7 +114,12 @@ class DownloadButton extends StatelessWidget {
         problem?.message ?? DownloadProblem.noLibrary.message,
       );
     } else {
-      ToastHost.show(context, 'is being downloaded.', lead: request.label);
+      final server = sourceOf(chosen, sources)?.name ?? chosen.sourceId;
+      ToastHost.show(
+        context,
+        'is being downloaded from $server.',
+        lead: request.label,
+      );
     }
   }
 

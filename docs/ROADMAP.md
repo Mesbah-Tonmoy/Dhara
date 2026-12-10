@@ -463,6 +463,10 @@ Done:
   a download stands once it was asked for, and the subtitle files the
   index found beside a video come along. A saved video is not played
   from the disk yet: that is (7).
+- **(6b), 2026-12-10, asked for by the user after trying (6).** Which
+  copy is saved is the user's to say: where a film or an episode has
+  several, the button asks, the best first; a line of the Downloads page
+  names the file and its server.
 
 ### 7. The user's data on several PCs
 
