@@ -450,6 +450,107 @@ void main() {
         skip: _sampleVideo.existsSync() ? false : 'no sample video on this PC',
         timeout: const Timeout(Duration(seconds: 30)),
       );
+
+      test('the reader the player is set to is read back as it was set: '
+          'the screen opens a saved file only then', () async {
+        await hardenPlayer(player);
+        for (final options in [
+          for (final container in VideoContainer.values) container.mpvOptions,
+          anyContainerMpvOptions,
+        ]) {
+          for (final option in options.entries) {
+            await native.setProperty(option.key, option.value);
+          }
+          for (final option in options.entries) {
+            expect(
+              await native.getProperty(option.key),
+              option.value,
+              reason: '${option.key} of $options',
+            );
+          }
+        }
+      });
+
+      test(
+        'its subtitle files are added by their path once they were '
+        'checked, and one is shown only if it is asked for',
+        () async {
+          await hardenPlayer(player);
+          final video = await checkSavedVideo(
+            save('film.mkv', _sampleVideo.readAsBytesSync()).path,
+            folder: downloads.path,
+          );
+          const text = '1\n00:00:00,000 --> 00:00:05,000\nHello\n';
+          final english = await checkSavedSubtitle(
+            save('film.en.srt', text.codeUnits).path,
+            folder: downloads.path,
+          );
+          final bangla = await checkSavedSubtitle(
+            save('film.bn.srt', text.codeUnits).path,
+            folder: downloads.path,
+          );
+
+          for (final option in video.container.mpvOptions.entries) {
+            await native.setProperty(option.key, option.value);
+          }
+          final loaded = player.stream.duration.firstWhere(
+            (d) => d > Duration.zero,
+          );
+          await player.open(Media(video.path), play: false);
+          await loaded.timeout(const Duration(seconds: 10));
+          final before = int.parse(
+            await native.getProperty('track-list/count'),
+          );
+          final shown = await native.getProperty('sid');
+
+          // Offered: it is there, and what is shown stays as it was.
+          await native.command([
+            'sub-add',
+            english.path,
+            'auto',
+            english.name,
+            'en',
+          ]);
+          expect(
+            int.parse(await native.getProperty('track-list/count')),
+            before + 1,
+          );
+          expect(await native.getProperty('sid'), shown);
+
+          // Asked for: it is the one shown.
+          await native.command([
+            'sub-add',
+            bangla.path,
+            'select',
+            bangla.name,
+            'bn',
+          ]);
+          expect(
+            int.parse(await native.getProperty('track-list/count')),
+            before + 2,
+          );
+          final sid = int.parse(await native.getProperty('sid'));
+          expect(
+            await native.getProperty('track-list/${before + 1}/title'),
+            'film.bn.srt',
+          );
+          expect(
+            await native.getProperty('track-list/${before + 1}/lang'),
+            'bn',
+          );
+          expect(
+            await native.getProperty('track-list/${before + 1}/id'),
+            '$sid',
+          );
+          expect(
+            await native.getProperty('track-list/${before + 1}/external'),
+            'yes',
+          );
+          await player.stop();
+        },
+        skip: _sampleVideo.existsSync() ? false : 'no sample video on this PC',
+        timeout: const Timeout(Duration(seconds: 60)),
+      );
     });
   }, skip: libmpv == null ? 'libmpv-2.dll not built yet' : false);
 

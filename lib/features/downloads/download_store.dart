@@ -179,8 +179,10 @@ class Download {
 
   /// [path] as this system writes it: with the mark that parts the
   /// downloads folder itself.
-  String get localPath =>
-      path(separator: root.contains(_backslash) ? _backslash : '/');
+  String get localPath => path(separator: localSeparator);
+
+  /// The mark that parts the folders of [root]: this system's.
+  String get localSeparator => root.contains(_backslash) ? _backslash : '/';
 
   static final _backslash = String.fromCharCode(0x5C);
 

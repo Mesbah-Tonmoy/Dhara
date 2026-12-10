@@ -22,7 +22,7 @@ The full project brief lives in [BRIEF.md](../BRIEF.md) (mirrored in
 | 6. Real UI | Under way: design tokens and window scale, the shared widgets, the app shell (own title bar, navigation rail), the frameless window, My List and watch history in the database, Home (banner, Continue Watching, rows of posters), the page of a title (film, or show with its episodes), film details from TMDB (genres, length, director, cast), search and browse, and the Anime page with AniList's covers are in; see [Shell and window](#shell-and-window), [Home](#home), [Title page](#title-page), [Search and browse](#search-and-browse) and [Anime](#anime). My List and History have their page, and so has Settings; Server Discovery, Library index, "Titles and matching", Needs review and the TMDB key dialog have the new look; the keyboard reaches everything (see [Keyboard](#keyboard)); the library's reads were timed on the real library and made faster. Frame rate while scrolling and cold start were measured in Phase 7 (see [Keeping frames cheap](#keeping-frames-cheap)). **Not yet looked at in the real Windows build:** the pages restyled last (they were checked as pictures drawn by the widget tests) |
 | 7. Smart playback | Done in code and in automated tests, and tried in the running app against a web server on this PC that can be slow, stall, drop the connection or send no video: the player is set up for streaming (buffer size and hardware decoding in Settings), seeks to keyframes where that is quicker, has an info panel, a title's copies are pinged live, Settings has a preferred quality and the languages a video starts in, Play starts on the fastest copy, a video that stalls goes on from another copy by itself, the next episode's copy is chosen before this one ends, and files of Emby and Jellyfin servers are fetched with a session; see [Smart playback](#smart-playback) and what was [measured](#measured-in-phase-7). Tried on real BDIX servers on 2026-11-17 (two folder-listing servers and an Emby server answering, one h5ai server down): see [Tried on real servers](#tried-on-real-servers). **Not yet tried there:** a server that stalls in the middle of a video (it cannot be made to), and a real Dolby TrueHD file |
 | 8. Packaging, security review and docs | Done: the app was gone through against section 7 of the brief ([security-review.md](security-review.md)), there is a per-user installer with a checksum (see [Installer](#installer)), and the README is there in English and Bangla, with how to keep the player up to date and a list of what to try by hand ([manual-test.bn.md](manual-test.bn.md)). On 2026-11-18 the libmpv of 2023 was replaced by a current build (see [Player hardening](#player-hardening)). **Not yet tried:** the installer on a PC without the Visual C++ runtime, an update over an older version, and the newer libmpv on real BDIX servers. The installer is to be made again after the PC it was built on is reset |
-| 9. Downloads for offline viewing | Under way since 2026-12-10 (the plan and its eight steps are in [ROADMAP.md](ROADMAP.md), point 6). In so far: what a file is called on the disk, the check a saved file has to pass before the player is given its path, a fetch that goes on where it broke off, the tables the downloads are kept in (schema version 8), and the queue that fetches them; see [Downloads](#downloads). Nothing is fetched, saved or played from the disk yet |
+| 9. Downloads for offline viewing | Under way since 2026-12-10 (the plan and its eight steps are in [ROADMAP.md](ROADMAP.md), point 6). In so far: what a file is called on the disk, the check a saved file has to pass before the player is given its path, a fetch that goes on where it broke off, the tables the downloads are kept in (schema version 8), the queue that fetches them, the Downloads page and the Download buttons (which ask which copy where there are several), and playing a saved video from the disk; see [Downloads](#downloads). Still to come: the manual test list, the review and version 1.4.0 |
 | Production build (version 1.1.0, 2026-11-24) | Done: one code, two builds. The installer holds the production build, which fills its library by itself on its first start (a snapshot fetched from the address it was built with, or one that came in the installer), finds the servers that answer, carries a TMDB key if it was built with one, looks titles up and reads the servers again by itself. Tried with real builds, with test installers the script made and with the user's snapshot on Google Drive; see [The first start of a production build](#the-first-start-of-a-production-build). **Not yet tried:** an installer run on a second PC, a build with a real TMDB key (none was used: the PC is to be set up anew first), and matching in a production build against TMDB itself |
 | The user's data on several PCs (version 1.3.0, 2026-11-26) | Done in code and in automated tests: with a sync folder named in Settings, My List, the watch history and where videos were left are merged with what other copies of the app wrote there, and written out for them (the library database is at schema version 7 for it); see [The user's data on several PCs](#the-users-data-on-several-pcs). **Not yet tried:** a folder that a cloud program carries between two real PCs |
 | Updates from inside the app (version 1.2.0, 2026-11-25) | Done in code and in automated tests: a production build that was given an address and a key asks once a day whether a newer version exists and says so; on a click it fetches the installer, checks it against the signed notice, starts it and closes; see [Updates from inside the app](#updates-from-inside-the-app). How to make such a release is in the [README](../README.md#building-it), and what to try by hand in [manual-test.bn.md](manual-test.bn.md). **Not yet tried:** any of it in a real build against a real address (it needs a notice and an installer put on a host, and a key, which are the user's to make), an update over an older version, and whether Google Drive hands an `.exe` to a program as it does the snapshot |
@@ -1902,12 +1902,11 @@ crosses to the other.
 
 Phase 9, under way since 2026-12-10; the plan and its steps are in
 [ROADMAP.md](ROADMAP.md), point 6. A film or an episode will be saved to
-the disk on a click and played from there without a connection. What is
-in so far is the ground the rest stands on: the name of a file on the
-disk, the look at a saved file before the player gets it, a fetch to a
-file that can go on after it broke off, the tables the downloads are
-kept in, and the queue that fetches them. No page or button starts a
-download yet, and nothing plays a saved file.
+the disk on a click and played from there without a connection. Below,
+in the order it was built: the name of a file on the disk, the look at a
+saved file before the player gets it, a fetch to a file that can go on
+after it broke off, the tables the downloads are kept in, the queue that
+fetches them, the page and the buttons, and playing a saved video.
 
 ### Names on the disk
 
@@ -2139,8 +2138,8 @@ into the user's. The player and the queue share one `MediaSessions`.
   (`download_words.dart`: so much of so much, the speed, the time left,
   or why it failed) and has its buttons: Pause, Resume, Try again, and
   a cross that cancels or removes, which asks first because files go.
-  A saved video has **Copy path**; no other program is started to show
-  the folder. The bar fills and never runs, so a still page costs no
+  A saved video has **Play** (see "Playing a saved video") and **Copy
+  path**; no other program is started to show the folder. The bar fills and never runs, so a still page costs no
   frames.
 - **The pill** in the title bar (`downloads_chip.dart`) is there while
   something waits or is fetched, says how many and how far together,
@@ -2195,8 +2194,50 @@ picture. The subtitle files are not handed over by the page: the store
 reads the ones the index found beside that file (`subtitles`, 40 at
 most) in the same transaction that adds the download.
 
+### Playing a saved video
+
+The player's queue is made as it always was: every video with the
+addresses of its copies. `PlayerScreen._open` then looks, before any
+server is asked, whether one of those copies is a download that is whole
+(`savedCopyOf`, `saved_copy.dart`). If so:
+
+1. the file is looked at (`checkSavedVideo`), and so is every subtitle
+   file that was saved with it (`checkSavedSubtitle`: inside the folder,
+   a file and no link, a subtitle's extension, not empty, at most 20 MB);
+2. the player is set to read the file as the container the check found,
+   and the two options are read back (`_readAs`); the file is opened only
+   if they stand;
+3. it is opened by its path (`Media(saved.video.path)`), paused, and its
+   subtitle files are added by their paths (`sub-add`). One of them is
+   switched on only where the setting asks for subtitles and the video
+   started with none of its own: the first in the wanted language by its
+   name (`film.en.srt`), or else the first whose name says no language
+   (`subtitleToStartWith`);
+4. it starts where the video was left. The position and the history stay
+   with the copy's address in the library, as when it is streamed, so a
+   film begun from its server goes on from the disk and the other way
+   round.
+
+No server is asked, so a saved video plays without a connection; the
+next episode is not asked ahead for either if it is saved. The info
+panel names "This PC (saved video)" as where it plays from.
+
+If the check refuses the file, or the file does not play, the video is
+played from its servers as if it had not been saved, and a notice says
+why ("The saved file is not there any more. Playing it from ..."). The
+file is not tried again for that video in that player. Before an address
+is opened after a saved file, the player is set back to finding out by
+itself what it is given (`anyContainerMpvOptions`).
+
+A saved line of the Downloads page has **Play**: the same player, with
+that one video in its queue.
+
 **Not tried on real servers:** all of this was run against a server on
 this PC (`download_fetch_test.dart`, `download_controller_test.dart`).
+`PlayerScreen` has no widget test (it needs libmpv); what it does with a
+saved file is covered piecewise: the look-up (`saved_copy_test.dart`),
+the options and `sub-add` against the real library
+(`libmpv_hardening_test.dart`), and the rule tests.
 
 **An older build and this file:** a 1.3.0 that meets a library at schema
 version 8 runs with an empty index for that run and leaves the file

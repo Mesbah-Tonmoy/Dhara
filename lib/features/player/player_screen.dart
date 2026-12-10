@@ -3,6 +3,10 @@ import 'dart:async';
 import 'package:dhara/core/net/media_url.dart';
 import 'package:dhara/core/settings/settings_controller.dart';
 import 'package:dhara/core/window/fullscreen.dart';
+import 'package:dhara/features/downloads/download_controller.dart';
+import 'package:dhara/features/downloads/download_store.dart';
+import 'package:dhara/features/downloads/saved_copy.dart';
+import 'package:dhara/features/downloads/video_signature.dart';
 import 'package:dhara/features/playback/copy_probe.dart';
 import 'package:dhara/features/playback/media_sessions.dart';
 import 'package:dhara/features/playback/smart_start.dart';
@@ -31,6 +35,10 @@ import 'package:media_kit_video/media_kit_video.dart';
 /// after a countdown the user can cancel. A video that does not play on
 /// (see `StallWatch`) can be gone on with from another copy of it, at the
 /// same position.
+///
+/// A video that was saved to the disk is played from there, without
+/// asking a server (see [savedCopyOf]): the file is looked at first, and
+/// the player is told to read it as the one kind of video file it is.
 class PlayerScreen extends StatefulWidget {
   const PlayerScreen({super.key, required this.entries, this.initialIndex = 0})
     : assert(entries.length > 0),
@@ -87,6 +95,20 @@ class _PlayerScreenState extends State<PlayerScreen> {
   /// Signs in to the media servers among the sources (Emby, Jellyfin),
   /// whose files are only given to a session; `null` in tests.
   MediaSessions? _sessions;
+
+  /// The videos saved to the disk; `null` where the app has none.
+  DownloadController? _downloads;
+
+  /// The file on the disk the current video is played from, if it is.
+  SavedCopy? _saved;
+
+  // The saved file of the current video did not play: its servers are
+  // asked for it, and the file is not tried again.
+  bool _skipSaved = false;
+
+  // What the player is set to read a video as: whatever it finds it to
+  // be (an address), or the one container a saved file is.
+  Map<String, String> _reader = anyContainerMpvOptions;
 
   /// What is asking the servers for the current video, while it does.
   CopyProber? _asking;
@@ -186,6 +208,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
     // screen is gone, and must not touch the widget tree then.
     _sources = SourcesScope.read(context).store;
     _sessions = MediaSessionsScope.read(context);
+    _downloads = DownloadsScope.read(context);
     final stream = _player.stream;
     _subscriptions.addAll([
       stream.error.listen(_showError),
@@ -221,6 +244,13 @@ class _PlayerScreenState extends State<PlayerScreen> {
   /// wrong and what can be done about it.
   void _onTrouble(Trouble trouble) {
     if (!mounted) return;
+    // The file on the disk does not play: its servers are asked for the
+    // video instead, and it goes on from one that answers.
+    if (_saved != null && !_skipSaved) {
+      _skipSaved = true;
+      unawaited(_open(switching: true, because: trouble));
+      return;
+    }
     final untried = _entry.candidates.any(
       (copy) => copy.url != _url && !_left.contains(copy.url),
     );
@@ -312,6 +342,8 @@ class _PlayerScreenState extends State<PlayerScreen> {
   Future<void> _open({required bool switching, Trouble? because}) async {
     final opening = ++_opening;
     final previous = _url;
+    // Whether what it leaves is the file on the disk.
+    final fromDisk = _saved != null;
     // A video the user paused stays paused when they switch its server.
     final staysPaused =
         switching &&
@@ -337,6 +369,30 @@ class _PlayerScreenState extends State<PlayerScreen> {
         }
       }
       _beginOpening(resumeUrl ?? candidates.first.url, resumeFrom);
+    }
+    // Saved to the disk? Then it is played from there, and no server is
+    // asked: it plays without a connection too.
+    String? notSaved;
+    if (!switching && !_skipSaved && _isSaved(candidates)) {
+      final found = await savedCopyOf([
+        for (final copy in candidates) copy.url,
+      ], _downloads!.byUrl);
+      if (!mounted || opening != _opening) return;
+      final saved = found.copy;
+      // Opened only once the player is set to read it as what it is.
+      if (saved != null && await _readAs(saved.video.container.mpvOptions)) {
+        if (!mounted || opening != _opening) return;
+        await _openSaved(
+          saved,
+          opening: opening,
+          resumeUrl: resumeUrl,
+          resumeFrom: resumeFrom,
+        );
+        return;
+      }
+      if (!mounted || opening != _opening) return;
+      notSaved =
+          found.problem?.message ?? 'The saved file could not be played.';
     }
     // Was this video got ready while the one before it ended? Then its
     // servers have just been asked, and it starts without that wait.
@@ -450,12 +506,23 @@ class _PlayerScreenState extends State<PlayerScreen> {
         _error = null;
         _trouble = null;
         _startedIn = null;
-        final what = previous == choice!.url
-            ? 'Trying $label again.'
-            : 'Switched to $label.';
-        _notice = PlayerNotice(
-          because == null ? what : '${because.message} $what',
-        );
+        if (fromDisk) {
+          // A server did nothing wrong here: the file on the disk did.
+          _notice = PlayerNotice(
+            because == null
+                ? 'Playing it from $label.'
+                : 'The saved file does not play. Playing it from $label.',
+          );
+        } else {
+          final what = previous == choice!.url
+              ? 'Trying $label again.'
+              : 'Switched to $label.';
+          _notice = PlayerNotice(
+            because == null ? what : '${because.message} $what',
+          );
+        }
+      } else if (notSaved != null) {
+        _notice = PlayerNotice('$notSaved Playing it from $label.');
       }
       _url = choice!.url;
       _playingFrom = choice.address;
@@ -463,6 +530,12 @@ class _PlayerScreenState extends State<PlayerScreen> {
       _choice = choice;
       _choosingFrom = 0;
     });
+    // After a saved file the player is left to find out by itself again
+    // what it is given.
+    if (!identical(_reader, anyContainerMpvOptions)) {
+      await _readAs(anyContainerMpvOptions);
+      if (!mounted || opening != _opening) return;
+    }
     // Resume positions and titles stay tied to the copy that was chosen;
     // only the player is pointed at where it leads.
     final media = Media(
@@ -494,6 +567,106 @@ class _PlayerScreenState extends State<PlayerScreen> {
     if (!staysPaused) await _player.play();
   }
 
+  /// Whether one of [candidates] was saved to the disk whole (what the
+  /// queue of downloads says; the file itself is looked at before it is
+  /// played).
+  bool _isSaved(List<PlayCandidate> candidates) {
+    final downloads = _downloads;
+    return downloads != null &&
+        candidates.any(
+          (copy) => downloads.byUrl('${copy.url}')?.state == DownloadState.done,
+        );
+  }
+
+  /// Sets what the player reads the next video as, and reads it back.
+  /// Returns whether the player is set so now: a saved file is not opened
+  /// otherwise.
+  Future<bool> _readAs(Map<String, String> options) async {
+    final native = _player.platform;
+    if (native is! NativePlayer) return false;
+    for (final option in options.entries) {
+      await native.setProperty(option.key, option.value);
+    }
+    for (final option in options.entries) {
+      if (await native.getProperty(option.key) != option.value) return false;
+    }
+    _reader = options;
+    return true;
+  }
+
+  /// Plays the current video from its file on the disk: [saved], which
+  /// was looked at and which the player is set to read as what it is.
+  /// It starts at [resumeFrom], where the video was left on whichever
+  /// copy ([resumeUrl]). The subtitle files saved with it are offered
+  /// with the video's own.
+  Future<void> _openSaved(
+    SavedCopy saved, {
+    required int opening,
+    Uri? resumeUrl,
+    Duration? resumeFrom,
+  }) async {
+    _url = saved.url;
+    if (resumeUrl != null && resumeUrl != saved.url) _carriedFrom = resumeUrl;
+    _ready = null;
+    setState(() {
+      _saved = saved;
+      _choosingFrom = 0;
+      _error = null;
+      _trouble = null;
+      _autoNextCancelled = false;
+      _resumedFrom = resumeFrom;
+      _playingFrom = null;
+      _serverAnswered = null;
+      _choice = null;
+      _startedIn = null;
+      _askedAhead = false;
+    });
+    // A path, never an address: the protocol whitelist stays as it is.
+    final media = Media(saved.video.path);
+    _watch.restart(_clock.elapsed);
+    final loaded = _player.stream.duration
+        .firstWhere((duration) => duration > Duration.zero)
+        .timeout(_loadTimeout, onTimeout: () => Duration.zero);
+    await _player.open(media, play: false);
+    final duration = await loaded;
+    if (!mounted || opening != _opening) return;
+    final native = _player.platform;
+    if (duration > Duration.zero &&
+        native is NativePlayer &&
+        saved.subtitles.isNotEmpty) {
+      // Its subtitle files are offered with the video's own. One of them
+      // is switched on only where the user wants subtitles and the video
+      // started with none.
+      final names = [for (final subtitle in saved.subtitles) subtitle.name];
+      final hasOwn = int.tryParse(await native.getProperty('sid')) != null;
+      if (!mounted || opening != _opening) return;
+      final start = hasOwn
+          ? null
+          : subtitleToStartWith(
+              names,
+              SettingsScope.read(context).subtitleLanguage.codes,
+            );
+      for (final (index, subtitle) in saved.subtitles.indexed) {
+        // A path the check passed, read as subtitles and nothing else.
+        await native.command([
+          'sub-add',
+          subtitle.path,
+          index == start ? 'select' : 'auto',
+          subtitle.name,
+          ?subtitleLanguageOf(subtitle.name),
+        ]);
+      }
+      if (!mounted || opening != _opening) return;
+    }
+    if (resumeFrom != null) {
+      _resumeNoticeTimer = Timer(_resumeNoticeDuration, () {
+        if (mounted) setState(() => _resumedFrom = null);
+      });
+      await _player.seek(resumeFrom);
+    }
+    await _player.play();
+  }
+
   /// The request headers of the copies that are files of a media server.
   Future<Map<Uri, Map<String, String>>> _headersFor(
     List<PlayCandidate> candidates,
@@ -507,6 +680,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
   /// to start at [from] (the beginning if `null`).
   void _beginOpening(Uri url, Duration? from) {
     _url = url;
+    _saved = null;
     _carriedFrom = null;
     _watch.idle();
     _progressReady = false;
@@ -539,6 +713,8 @@ class _PlayerScreenState extends State<PlayerScreen> {
     if (_askedAheadFor == index) return;
     _askedAheadFor = index;
     final candidates = widget.entries[index].candidates;
+    // On the disk: no server need be asked for it.
+    if (_isSaved(candidates)) return;
     Uri? resumeUrl;
     for (final copy in candidates) {
       if (_resume.positionFor(copy.url) != null) {
@@ -642,6 +818,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
     if (!_hasNext || !mounted) return;
     _saveProgress();
     _left.clear();
+    _skipSaved = false;
     _index++;
     unawaited(_openCurrent());
   }
@@ -711,10 +888,12 @@ class _PlayerScreenState extends State<PlayerScreen> {
             onCancelAutoNext: () => setState(() => _autoNextCancelled = true),
             resumedFrom: _resumedFrom,
             onStartOver: _startOver,
-            server: switch (_playingFrom) {
-              null => null,
-              final url => _serverLabel(url),
-            },
+            server: _saved != null
+                ? 'This PC (saved video)'
+                : switch (_playingFrom) {
+                    null => null,
+                    final url => _serverLabel(url),
+                  },
             serverAnswered: _serverAnswered,
             askedAhead: _askedAhead,
             copiesAsked: choice?.asked ?? 0,

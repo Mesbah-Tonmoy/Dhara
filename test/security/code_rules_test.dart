@@ -296,6 +296,91 @@ void main() {
       );
     });
 
+    test('the player is given a video in two places only: an address a '
+        'server was asked for, and the path of a saved video that was '
+        'checked', () {
+      const screenFile = 'lib/features/player/player_screen.dart';
+      final opened = _hits(lib, RegExp(r'\bMedia\((.*)$'));
+      expect(opened.map((hit) => hit.file).toSet(), {screenFile});
+      expect(
+        [for (final hit in opened) hit.match.group(1)],
+        unorderedEquals(['', 'saved.video.path);']),
+        reason:
+            'One Media( is followed by the address of the chosen copy on '
+            'the next line; the other takes the path of a SavedVideo.',
+      );
+      final screen = File(screenFile).readAsStringSync();
+      expect(screen, contains('final media = Media(\n      choice.address'));
+      // The saved copy comes from the one look-up, which runs the check,
+      // and is opened only once the player was set to its reader.
+      expect(
+        _hits(
+          lib,
+          RegExp(r'\bcheckSavedVideo\('),
+        ).map((hit) => hit.file).toSet(),
+        {
+          'lib/features/downloads/saved_video.dart',
+          'lib/features/downloads/saved_copy.dart',
+        },
+      );
+      expect(
+        _hits(lib, RegExp(r'\bSavedCopy\(')).map((hit) => hit.file).toSet(),
+        {'lib/features/downloads/saved_copy.dart'},
+      );
+      expect(
+        screen,
+        contains(
+          'if (saved != null && '
+          'await _readAs(saved.video.container.mpvOptions)) {',
+        ),
+      );
+      // No path is ever made an address.
+      expect(
+        _hits(lib, RegExp('Uri\\.file\\(|toFilePath\\(|[\'"]file:')),
+        isEmpty,
+      );
+    });
+
+    test('a subtitle file of this PC reaches the player only after a '
+        'check', () {
+      // One saved with a video: its own check, then by its path.
+      const checkFile = 'lib/features/downloads/saved_video.dart';
+      expect(
+        _hits(
+          lib,
+          RegExp(r'\bSavedSubtitle\._\('),
+        ).map((hit) => hit.file).toSet(),
+        {checkFile},
+      );
+      final check = File(checkFile).readAsStringSync();
+      for (final step in const [
+        'if (mediaKindOf(name) != MediaKind.subtitle) {',
+        'if (size == 0 || size > maxSavedSubtitleBytes) {',
+        'return SavedSubtitle._(path, name);',
+      ]) {
+        expect(check, contains(step));
+      }
+      final added = _hits(lib, RegExp("'sub-add'"));
+      expect(added.map((hit) => hit.file), [
+        'lib/features/player/player_screen.dart',
+      ]);
+      expect(
+        File('lib/features/player/player_screen.dart').readAsStringSync(),
+        contains("'sub-add',\n          subtitle.path,"),
+      );
+      // One the user picks: `checkSubtitleFile`, in the controls.
+      expect(
+        _hits(
+          lib,
+          RegExp(r'SubtitleTrack\.uri\((.*)$'),
+        ).map((hit) => '${hit.file}: ${hit.match.group(1)}'),
+        [
+          'lib/features/player/widgets/player_controls.dart: '
+              'file.path, title: file.name),',
+        ],
+      );
+    });
+
     test('libmpv is loaded from the folder of the program, by its path', () {
       // Without a path media_kit takes one from an environment variable.
       final calls = _hits(lib, RegExp(r'MediaKit\.ensureInitialized\((.*)$'));

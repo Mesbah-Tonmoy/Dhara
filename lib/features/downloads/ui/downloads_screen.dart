@@ -1,8 +1,11 @@
 import 'dart:async';
 
+import 'package:dhara/core/net/media_url.dart';
 import 'package:dhara/features/downloads/download_controller.dart';
 import 'package:dhara/features/downloads/download_store.dart';
 import 'package:dhara/features/downloads/download_words.dart';
+import 'package:dhara/features/playback/play.dart';
+import 'package:dhara/features/playback/smart_start.dart';
 import 'package:dhara/features/sources/source_test_controller.dart';
 import 'package:dhara/shell/page_bleed.dart';
 import 'package:dhara/theme/tokens.dart';
@@ -196,6 +199,25 @@ class _DownloadRow extends StatelessWidget {
     if (context.mounted) ToastHost.show(context, 'Path copied.');
   }
 
+  /// Plays the saved video in the app's own player, which looks at the
+  /// file first and plays it from the disk (see `savedCopyOf`); if the
+  /// file is gone it is played from its server.
+  void _play(BuildContext context) {
+    final url = parseMediaUrl(download.url);
+    if (url == null) {
+      ToastHost.show(context, 'This video cannot be played any more.');
+      return;
+    }
+    unawaited(
+      openPlayer(context, [
+        PlayEntry(
+          title: download.label,
+          candidates: [PlayCandidate(url, height: download.height)],
+        ),
+      ]),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final id = download.id;
@@ -315,6 +337,16 @@ class _DownloadRow extends StatelessWidget {
               small: true,
               onPressed: () => unawaited(downloads.resume(id)),
             ),
+          if (whole) ...[
+            DharaButton(
+              key: Key('download-play-$id'),
+              label: 'Play',
+              icon: DharaIcons.play,
+              small: true,
+              onPressed: () => _play(context),
+            ),
+            const SizedBox(width: DharaSpace.s2),
+          ],
           if (whole)
             DharaButton(
               key: Key('download-path-$id'),

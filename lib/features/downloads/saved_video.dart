@@ -109,6 +109,70 @@ Future<SavedVideo> checkSavedVideo(
   return SavedVideo._(path, container);
 }
 
+/// A subtitle file of the downloads folder that [checkSavedSubtitle]
+/// passed. Only that check makes one.
+class SavedSubtitle {
+  const SavedSubtitle._(this.path, this.name);
+
+  /// For tests of what takes a saved subtitle file.
+  @visibleForTesting
+  const SavedSubtitle.forTest(this.path, this.name);
+
+  /// Its whole path, as the player is given it.
+  final String path;
+
+  /// Its name alone, to show.
+  final String name;
+}
+
+/// A subtitle file is a small text: nothing larger is handed to the
+/// player (the limit a download of one has, too).
+const maxSavedSubtitleBytes = 20 * 1024 * 1024;
+
+/// Looks at the subtitle file at [path] that was saved beside a video,
+/// before the player is given it; throws a [SavedVideoError] otherwise.
+///
+/// Like a video it must lie inside [folder], also once every link is
+/// followed, and be a file and no link. Its name must have a subtitle's
+/// extension, and it must be neither empty nor larger than
+/// [maxSavedSubtitleBytes]. The player reads it as subtitles only.
+Future<SavedSubtitle> checkSavedSubtitle(
+  String path, {
+  required String folder,
+}) async {
+  if (!liesInside(folder, path)) {
+    throw const SavedVideoError(SavedVideoProblem.outside);
+  }
+  final name = path.split(RegExp(r'[\\/]')).last;
+  if (mediaKindOf(name) != MediaKind.subtitle) {
+    throw const SavedVideoError(SavedVideoProblem.notAVideoFile);
+  }
+  try {
+    switch (await FileSystemEntity.type(path, followLinks: false)) {
+      case FileSystemEntityType.notFound:
+        throw const SavedVideoError(SavedVideoProblem.gone);
+      case FileSystemEntityType.file:
+        break;
+      case FileSystemEntityType.link:
+        throw const SavedVideoError(SavedVideoProblem.outside);
+      default:
+        throw const SavedVideoError(SavedVideoProblem.notAVideoFile);
+    }
+    final realFolder = await Directory(folder).resolveSymbolicLinks();
+    final realPath = await File(path).resolveSymbolicLinks();
+    if (!liesInside(realFolder, realPath)) {
+      throw const SavedVideoError(SavedVideoProblem.outside);
+    }
+    final size = await File(path).length();
+    if (size == 0 || size > maxSavedSubtitleBytes) {
+      throw const SavedVideoError(SavedVideoProblem.unreadable);
+    }
+  } on FileSystemException {
+    throw const SavedVideoError(SavedVideoProblem.unreadable);
+  }
+  return SavedSubtitle._(path, name);
+}
+
 /// The first bytes of [file], as many as [videoContainerOf] wants.
 Future<List<int>> _headOf(File file) async {
   final opened = await file.open();

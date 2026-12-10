@@ -467,6 +467,13 @@ Done:
   copy is saved is the user's to say: where a film or an episode has
   several, the button asks, the best first; a line of the Downloads page
   names the file and its server.
+- **(7), 2026-12-10.** A saved video is played from the disk, by its
+  path, once the file was looked at and the player set to read it as the
+  container it is; no server is asked, so it plays without a connection.
+  Its saved subtitle files come along, its position and its place in the
+  history are the ones of its address in the library, and a saved line
+  of the Downloads page has Play. A file that is gone or does not play
+  falls back to the servers. Not tried with a video from a BDIX server.
 
 ### 7. The user's data on several PCs
 

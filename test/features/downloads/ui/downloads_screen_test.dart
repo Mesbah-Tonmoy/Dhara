@@ -143,6 +143,11 @@ void main() {
     expect(find.byKey(Key('download-resume-${paused.id}')), findsOneWidget);
     expect(find.byKey(Key('download-retry-${failed.id}')), findsOneWidget);
     expect(find.byKey(Key('download-path-${saved.id}')), findsOneWidget);
+    // Only what is whole can be played from the disk.
+    expect(find.byKey(Key('download-play-${saved.id}')), findsOneWidget);
+    for (final download in [fetched, waits, paused, failed]) {
+      expect(find.byKey(Key('download-play-${download.id}')), findsNothing);
+    }
     // A bar for all but the one that is whole; half of the paused one.
     expect(find.byKey(Key('download-bar-${saved.id}')), findsNothing);
     expect(
