@@ -388,10 +388,9 @@ Seen while this was built, and left as it is:
 
 ### 6. Phase 9: downloads for offline viewing
 
-- To be started. Not a small job: a queue, resuming a broken download,
-  pause and cancel, progress, a Downloads page, a folder setting, subtitles,
-  and playing the saved file (today the player is only ever given an
-  http(s) address). It gets its own plan, six to eight increments.
+- Built on 2026-12-10 (version 1.4.0), in the eight increments below and
+  one the user asked for on the way (which copy is saved). Not tried
+  against a BDIX server yet: `docs/manual-test.bn.md`, section 8.
 
 Agreed with the user on 2026-12-10 (the plan, and four lines for the brief,
 each written into it with the increment that needs it):
@@ -474,6 +473,23 @@ Done:
   history are the ones of its address in the library, and a saved line
   of the Downloads page has Play. A file that is gone or does not play
   falls back to the servers. Not tried with a video from a BDIX server.
+- **(8), 2026-12-10.** Version 1.4.0. The brief has its Phase 9 section;
+  the READMEs have Downloads; the manual test list has section 8; the
+  review is up to date. Tried once in a running copy (a debug build on a
+  scratch data folder, off the screen) against a stand-in server on this
+  PC that sends one folder slowly: the question which copy; pause at 464
+  KB and resume from there (`Range: bytes=475136-` with `If-Range`, the
+  file the same as the original afterwards); a copy with its subtitle
+  file from a line of the list; Play from the Downloads page (the file's
+  path, no request to the server, the subtitle shown, "This PC (saved
+  video)"); the position kept ("Resumed from 0:09"); with the saved file
+  moved away, the notice and the video from its server; with the server
+  stopped, Play on the film's page from the disk, and a saved episode
+  followed by the next saved one; Remove, which deleted the file.
+  **Not tried in a running copy:** cancelling while a file is fetched, a
+  failure and Try again, going on after the app was closed, another
+  folder in Settings, an Emby or Jellyfin file, and anything on a BDIX
+  server. Those are covered by automated tests only.
 
 ### 7. The user's data on several PCs
 

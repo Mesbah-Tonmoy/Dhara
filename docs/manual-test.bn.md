@@ -225,6 +225,53 @@ installer ("Dhara Dev") দিয়ে।
 5. দুই PC-র ঘড়ি ঠিক আছে কি না দেখে নিন: ভুল ঘড়ির PC-র পুরোনো বদল নতুন
    বদলকে হারিয়ে দিতে পারে।
 
+## ৮. Download আর connection ছাড়া দেখা
+
+আসল BDIX server লাগে, তাই এটা আপনার PC-তেই করতে হবে। Development build
+(`flutter run -d windows`) বা install করা app, দুটোতেই একই।
+
+1. Rail-এ **Downloads** খুলুন: খালি থাকলে লেখা থাকে কী করতে হবে। Settings,
+   **Downloads**-এ folder দেখুন (না বদলালে আপনার Downloads folder-এর
+   `Dhara`) আর "at once" ২।
+2. যে film-এর একটাই copy আছে তার page-এ **Download** চাপুন: সাথে সাথে শুরু
+   হয়, বার্তায় server-এর নাম থাকে, button-এ "Downloading …%" আর title
+   bar-এ pill আসে।
+3. যে film-এর কয়েকটা copy আছে তার page-এ **Download** চাপুন: একটা তালিকা
+   আসে (server, file-এর নাম, quality, size), Play যেটা নিত সেটা ওপরে আর
+   BEST চিহ্ন দেওয়া। একটা বেছে নিন; **Cancel** চাপলে কিছু জমা হয় না।
+   Copy-র তালিকার সারির তীর চিহ্ন চাপলে জিজ্ঞেস না করে ওই copy-ই নামে।
+4. একটা series-এর episode-এর সারির তীর চিহ্ন চাপুন (দুই-তিনটা episode)।
+   Downloads page-এ দুটো নামছে, বাকিগুলো "Waiting"; প্রতি সারিতে file-এর
+   নাম আর server লেখা।
+5. একটা চলতি download **Pause** করুন, কিছুক্ষণ পরে **Resume**: যেখানে
+   থেমেছিল সেখান থেকে চলে (শতাংশ শূন্যে ফেরে না)। App বন্ধ করে আবার চালু
+   করুন: অসমাপ্তগুলো নিজে থেকে আবার চলে, একই জায়গা থেকে।
+6. Download চলার সময় network cable খুলুন বা Wi-Fi বন্ধ করুন: কয়েক বার
+   চেষ্টার পর "Failed: …"। Network ফিরিয়ে **Try again**: যেখানে ছিল সেখান
+   থেকে চলে।
+7. একটা চলতি download-এর cross চাপুন, তারপর নিশ্চিত করুন: সারি চলে যায় আর
+   folder-এ তার `.part` file থাকে না।
+8. Download শেষ হলে সারি "Saved"-এর নিচে যায়। Explorer-এ folder খুলে দেখুন:
+   title-এর নামে folder, ভেতরে video আর (server-এ থাকলে) subtitle file।
+   **Copy path** চাপলে path clipboard-এ আসে।
+9. **Connection ছাড়া:** network বন্ধ করুন। Saved সারিতে **Play** চাপুন:
+   video সাথে সাথে চলে। **I** panel-এ server-এর জায়গায় "This PC (saved
+   video)"। Seek করুন, subtitle menu-তে জমা করা subtitle file আছে কি না
+   দেখুন। কয়েক মিনিট দেখে বন্ধ করুন।
+10. Network ফিরিয়ে ওই film-এর page খুলুন: button-এ "Downloaded", আর
+    **Play** চাপলে disk থেকেই চলে, আগের জায়গা থেকে। History আর Continue
+    Watching-এ film-টা আছে।
+11. জমা করা series-এর প্রথম episode শেষ পর্যন্ত দেখুন: পরের episode-ও জমা
+    থাকলে countdown-এর পর সেটাও disk থেকে চলে।
+12. Explorer-এ একটা জমা করা video-র নাম বদলে দিন বা সরিয়ে ফেলুন, তারপর
+    তার **Play** চাপুন: বার্তা আসে "The saved file is not there any more.
+    Playing it from …", আর video server থেকে চলে।
+13. Saved সারির cross চাপুন, নিশ্চিত করুন: video আর তার subtitle file disk
+    থেকে মুছে যায়, film-এর page-এ আবার **Download**।
+14. Settings, Downloads, **Choose folder…** দিয়ে অন্য folder দিন (যেমন
+    `D:\Films`): নতুন download সেখানে যায়, পুরোনোগুলো আগের জায়গায় থাকে আর
+    চলে।
+
 ## কিছু না মিললে
 
 কোন ধাপে কী দেখলেন লিখে রাখুন, আর player-এর সমস্যা হলে **I** panel-এ যা

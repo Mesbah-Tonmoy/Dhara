@@ -36,6 +36,11 @@ ads and no telemetry.
 - **The same on all your PCs, if you want:** name a folder that OneDrive
   or Google Drive keeps in step, and My List, the history and where you
   left each video follow you.
+- **Downloads for watching without a connection.** A film or an episode
+  is saved to your disk on a click, with its subtitle files; where it has
+  several copies you pick which. A download can be paused and goes on
+  where it stopped. A saved video plays in the same player, with its
+  position kept, also when no server answers.
 - **Seek steps of your own:** separate values for back and forward, used
   by the buttons and the arrow keys.
 - **Everything works from the keyboard.**
@@ -143,6 +148,7 @@ Everything the app keeps is on this PC, unless you name a sync folder
 | Downloaded posters (at most 300 MB) | `images` in the same folder |
 | TMDB key | development build: Windows Credential Manager, entry `Dhara/tmdb`. The installed app carries a key of its own if it was built with one, and keeps none |
 | My List, history and positions once more, only if you named a sync folder | `dhara-sync-<a random name>.json.gz` in that folder |
+| Videos you downloaded, and their subtitle files | `Dhara` in your Downloads folder, one folder per title, unless you pick another folder in Settings. A file that is not whole yet ends in `.part` |
 
 The app contacts the servers you enabled, an address you paste into
 "Play a URL", TMDB (only with a key; titles and years are sent) and
@@ -155,6 +161,29 @@ whether a newer version exists (the same kind of plain request, which does
 not even say which version you have) and tells you; it fetches and
 installs nothing unless you click for it.
 It contacts nothing else and writes no log.
+
+## Downloads
+
+**Download** on a film's page, the arrow on an episode's line or on a
+line of the list of copies saves that video. If the film or episode lies
+on several servers, the app asks which copy, the one Play would take
+first. The **Downloads** page shows what is on the way and what is saved;
+the title bar shows the progress while something is fetched.
+
+- Two downloads run at once (one to three, in Settings). They run only
+  while the app is open; what was not finished goes on at the next start.
+- A download that broke off goes on where it stopped if the server says
+  the file is still the same, and starts again otherwise.
+- **Play** on a saved line, or Play on the title's page, plays the file
+  from the disk: no server is asked. The position and the history are
+  the same whether a video is streamed or played from the disk.
+- A saved file is only ever opened by the app's own player, after a look
+  at it: it must lie in the downloads folder and start as a video file
+  does. The app starts no other program with it; **Copy path** gives you
+  the path for one of your own.
+- The cross on a saved line deletes the video and its subtitle files
+  from the disk, after asking. Removing the app does not delete your
+  downloads.
 
 ## On several PCs
 
@@ -205,6 +234,8 @@ shortcuts and leaves your data. To remove the data too:
 - delete the folder `%APPDATA%\com.dhara\dhara`
 - in Control Panel, Credential Manager, Windows Credentials, remove
   `Dhara/tmdb`
+- delete the `Dhara` folder in your Downloads folder (or the folder you
+  picked), if you no longer want the videos you downloaded
 
 ## Security
 

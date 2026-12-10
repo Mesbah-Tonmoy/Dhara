@@ -163,7 +163,11 @@ Each phase is split into small increments, each with its own commit message (sec
 - A full security self-review against section 7, reported to me in Bangla.
 - A README in Bangla and English.
 
-### Phase 9 (optional): Downloads for offline viewing
+### Phase 9: Downloads for offline viewing
+
+- A queue with pause, resume and cancel; a broken download goes on where it stopped.
+- A Downloads page, progress in the title bar, and a folder setting.
+- A saved video plays in the app's own player without a connection, with its subtitles and its position.
 
 ## 6. Performance targets
 

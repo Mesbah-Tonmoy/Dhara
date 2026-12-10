@@ -21,8 +21,12 @@ notice and starts it. That last one is the exception to "nothing is ever
 executed". On 2026-11-26 syncing through a folder the user names was
 added (version 1.3.0; rows marked "since 2026-11-26"): the brief has a
 line for the sync file as untrusted input and one for what is written
-into that folder. With version 1.2.0, 1,743 tests passed; with 1.3.0,
-over 1,800 do. None of it has run in a
+into that folder. On 2026-12-10 downloads for offline viewing were added
+(version 1.4.0; rows marked "since 2026-12-10"): the brief has a line for
+a download, one for what is saved where, and one for the only way a file
+of this PC reaches the player. With version 1.2.0, 1,743 tests passed;
+with 1.3.0, over 1,800 did; with 1.4.0, over 1,960 do. None of the
+updating and syncing has run in a
 real build against a real address yet, and no real signing key exists: both
 wait for the PC to be set up anew (finding 8).
 

@@ -310,7 +310,11 @@ void main() {
             'the next line; the other takes the path of a SavedVideo.',
       );
       final screen = File(screenFile).readAsStringSync();
-      expect(screen, contains('final media = Media(\n      choice.address'));
+      // (Told by a pattern: a checkout may end its lines either way.)
+      expect(
+        screen,
+        contains(RegExp(r'final media = Media\(\s+choice\.address\.')),
+      );
       // The saved copy comes from the one look-up, which runs the check,
       // and is opened only once the player was set to its reader.
       expect(
@@ -366,7 +370,7 @@ void main() {
       ]);
       expect(
         File('lib/features/player/player_screen.dart').readAsStringSync(),
-        contains("'sub-add',\n          subtitle.path,"),
+        contains(RegExp(r"'sub-add',\s+subtitle\.path,")),
       );
       // One the user picks: `checkSubtitleFile`, in the controls.
       expect(

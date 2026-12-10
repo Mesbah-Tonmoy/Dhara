@@ -34,6 +34,11 @@ account, বিজ্ঞাপন বা telemetry নেই।
 - **Play শুরু হয় সবচেয়ে দ্রুত copy থেকে**, আপনার পছন্দের quality-তে।
   কোনো server আটকে গেলে video একই জায়গা থেকে অন্য copy-তে চলতে থাকে।
 - **Resume, countdown সহ পরের episode, My List আর History।**
+- **Connection ছাড়া দেখার জন্য download।** এক click-এ film বা episode তার
+  subtitle file সহ আপনার disk-এ জমা হয়; কয়েকটা copy থাকলে কোনটা নেবেন তা
+  আপনি বেছে নেন। Download pause করা যায়, আর যেখানে থেমেছিল সেখান থেকেই চলে।
+  জমা করা video একই player-এ চলে, position মনে রেখে, কোনো server সাড়া না
+  দিলেও।
 - **নিজের মতো seek step:** পেছনে আর সামনে যাওয়ার আলাদা মান, যা button
   আর arrow key দুটোই ব্যবহার করে।
 - **সব কাজ keyboard দিয়েই করা যায়।**
@@ -139,6 +144,7 @@ App যা কিছু রাখে, সব এই PC-তেই থাকে, �
 | Download করা poster (সর্বোচ্চ ৩০০ MB) | একই folder-এর `images` |
 | TMDB key | development build: Windows Credential Manager, `Dhara/tmdb` নামে। Install করা app-এ key দিয়ে বানানো হলে key তার ভেতরেই থাকে; সে আলাদা করে কিছু রাখে না |
 | My List, history আর position আরেকবার, শুধু sync folder বেছে দিলে | ওই folder-এ `dhara-sync-<এলোমেলো একটা নাম>.json.gz` |
+| আপনার download করা video আর তাদের subtitle file | আপনার Downloads folder-এর ভেতরে `Dhara`, প্রতি title-এর জন্য একটা folder; Settings থেকে অন্য folder বেছে দেওয়া যায়। যে file এখনো পুরো হয়নি তার শেষে `.part` থাকে |
 
 App যোগাযোগ করে আপনার চালু করা server-গুলোর সাথে, "Play a URL"-এ আপনি
 যে ঠিকানা paste করেন তার সাথে, TMDB-র সাথে (শুধু key থাকলে; title আর বছর
@@ -151,6 +157,28 @@ App যোগাযোগ করে আপনার চালু করা serve
 সেটাও বলে না) আর আপনাকে জানায়; আপনি click না করলে কিছু নামায় বা install
 করে না।
 এর বাইরে কারো সাথে যোগাযোগ করে না, আর কোনো log লেখে না।
+
+## Download
+
+Film-এর page-এ **Download**, episode-এর সারিতে বা copy-র তালিকার সারিতে
+তীর চিহ্ন: ওই video জমা হয়। Film বা episode কয়েকটা server-এ থাকলে app
+জিজ্ঞেস করে কোন copy, Play যেটা নিত সেটা সবার ওপরে। **Downloads** page-এ
+দেখা যায় কী নামছে আর কী জমা হয়েছে; কিছু নামতে থাকলে title bar-এ অগ্রগতি
+দেখায়।
+
+- একসাথে দুটো download চলে (Settings-এ এক থেকে তিন)। App খোলা থাকলেই
+  শুধু চলে; যা শেষ হয়নি তা পরের বার app চালু হলে আবার চলে।
+- মাঝপথে ভেঙে যাওয়া download যেখানে থেমেছিল সেখান থেকে চলে, যদি server
+  বলে file-টা একই আছে; নইলে গোড়া থেকে শুরু হয়।
+- জমা হওয়া সারিতে **Play**, বা title-এর page-এ Play: file disk থেকে চলে,
+  কোনো server-কে জিজ্ঞেস করা হয় না। Video stream হোক বা disk থেকে চলুক,
+  position আর history একই।
+- জমা করা file শুধু app-এর নিজের player-ই খোলে, আগে দেখে নিয়ে: file-টা
+  download folder-এর ভেতরে থাকতে হবে আর video file-এর মতো শুরু হতে হবে।
+  App তা দিয়ে অন্য কোনো program চালু করে না; নিজের কোনো program-এ খুলতে
+  চাইলে **Copy path** path-টা দেয়।
+- জমা হওয়া সারির cross চিহ্ন, জিজ্ঞেস করে নিয়ে, video আর তার subtitle
+  file disk থেকে মুছে দেয়। App uninstall করলে আপনার download মোছে না।
 
 ## একাধিক PC-তে
 
@@ -200,6 +228,8 @@ Windows Settings, Apps থেকে Dhara uninstall করুন। এতে ap
 - `%APPDATA%\com.dhara\dhara` folder-টা মুছে দিন
 - Control Panel, Credential Manager, Windows Credentials থেকে `Dhara/tmdb`
   সরিয়ে দিন
+- Download করা video আর না লাগলে আপনার Downloads folder-এর `Dhara` folder
+  (বা যে folder বেছে দিয়েছিলেন) মুছে দিন
 
 ## নিরাপত্তা
 
