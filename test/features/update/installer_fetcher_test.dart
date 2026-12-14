@@ -222,14 +222,22 @@ void main() {
       expect(server.requests, isEmpty);
     });
 
-    test('the place does not answer', () async {
-      final told = notice(installer);
-      final asking = fetcher();
-      await server.close();
-      final fetched = await asking.fetch(told);
-      expect(fetched.problem, InstallerProblem.unreachable);
-      expect(left(), isEmpty);
-    });
+    test(
+      'the place does not answer',
+      () async {
+        final told = notice(installer);
+        final asking = fetcher();
+        await server.close();
+        final fetched = await asking.fetch(told);
+        expect(fetched.problem, InstallerProblem.unreachable);
+        expect(left(), isEmpty);
+      },
+      // Windows takes two seconds to refuse a connection to a port of this
+      // PC that nobody listens at, and the client would wait eight for an
+      // answer. That time passes however fast the PC is, so on a busy one
+      // less of a test's half minute is left for all the rest.
+      timeout: const Timeout(Duration(minutes: 2)),
+    );
 
     test('it cannot be saved', () async {
       serve('/installer', installer);

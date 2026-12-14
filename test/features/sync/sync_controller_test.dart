@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:dhara/core/db/library_db.dart';
@@ -140,11 +141,12 @@ void main() {
   });
 
   tearDown(() async {
-    // A sync that a timer started is let finish before the folder goes.
+    // A sync that a timer started is let finish before the folder goes:
+    // however long it takes, and no new one begins.
     for (final pc in [a, b]) {
       pc.sync.dispose();
+      if (pc.sync.isSyncing) await pc.sync.syncNow();
     }
-    await Future<void>.delayed(const Duration(milliseconds: 100));
     a.db.close();
     b.db.close();
     scratch.deleteSync(recursive: true);
@@ -158,6 +160,35 @@ void main() {
   void later([int minutes = 1]) {
     a.now += minutes * 60000;
     b.now = a.now;
+  }
+
+  // A sync that a timer starts reads and writes real files, which takes as
+  // long as the PC lets it: a test waits for what it brings, not for a time.
+
+  /// Waits until [done] holds, looking again whenever [sync] says that
+  /// something changed: a sync began, or one ended.
+  Future<void> until(SyncController sync, bool Function() done) async {
+    if (done()) return;
+    final reached = Completer<void>();
+    void look() {
+      if (!reached.isCompleted && done()) reached.complete();
+    }
+
+    sync.addListener(look);
+    try {
+      await reached.future.timeout(const Duration(seconds: 20));
+    } finally {
+      sync.removeListener(look);
+    }
+  }
+
+  /// Waits for the next sync of [sync], one a timer starts, to end.
+  Future<void> nextSync(SyncController sync) {
+    var began = false;
+    return until(sync, () {
+      began = began || sync.isSyncing;
+      return began && !sync.isSyncing;
+    });
   }
 
   group('without a folder', () {
@@ -312,13 +343,21 @@ void main() {
         first: const Duration(milliseconds: 5),
         every: const Duration(milliseconds: 30),
       );
-      await Future<void>.delayed(const Duration(milliseconds: 150));
+      await until(b.sync, () => b.watched.isNotEmpty);
       expect(b.watched, [_film]);
 
       later();
       a.watch(_other);
-      await a.sync.syncNow();
-      await Future<void>.delayed(const Duration(milliseconds: 200));
+      // B looks into the folder every 30 ms, and may be reading A's file
+      // just when A puts the new one in its place. A then says it could
+      // not write and tries again: here at once, in the app when the next
+      // sync is due.
+      for (var tries = 0; tries < 20; tries++) {
+        await a.sync.syncNow();
+        if (a.sync.problem != SyncProblem.notWritten) break;
+      }
+      expect(a.sync.problem, isNull);
+      await until(b.sync, () => b.watched.length > 1);
       expect(b.watched, [_other, _film]);
     });
 
@@ -361,7 +400,9 @@ void main() {
         a.sync.soon(after: const Duration(milliseconds: 30));
       }
       expect(file.readAsBytesSync(), before, reason: 'not at once');
-      await Future<void>.delayed(const Duration(milliseconds: 200));
+      // The file is looked at once that sync is over, not while it may be
+      // putting the new one in its place.
+      await nextSync(a.sync);
 
       expect(file.readAsBytesSync(), isNot(before));
       await b.sync.syncNow();
@@ -395,7 +436,7 @@ void main() {
         expect(askedWhileApplying, 1);
         final synced = picky.syncedAt;
         picky.soon(after: const Duration(milliseconds: 5));
-        await Future<void>.delayed(const Duration(milliseconds: 60));
+        await nextSync(picky);
         // That one did sync (it was asked after the merge was over), and
         // found nothing to take in.
         expect(askedWhileApplying, 1);

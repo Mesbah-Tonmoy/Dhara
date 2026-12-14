@@ -464,7 +464,7 @@ void main() {
         ).problem,
         UpdateNoticeProblem.notSigned,
       );
-    });
+    }, timeout: _pwshTime);
 
     test('keeps a key out of the repository and never replaces one', () async {
       final inside = await script(['-NewKey', r'dist\update-key']);
@@ -478,7 +478,7 @@ void main() {
       expect(again.exitCode, 1);
       expect(again.stdout, contains('is there already'));
       expect(File(inFolder('key.private.pem')).readAsStringSync(), before);
-    });
+    }, timeout: _pwshTime);
 
     test('signs nothing it should not', () async {
       expect((await script(['-NewKey', inFolder('key')])).exitCode, 0);
@@ -526,9 +526,15 @@ void main() {
       expect(File(inFolder('out.json')).existsSync(), isFalse);
 
       expect((await sign()).exitCode, 0);
-    });
+    }, timeout: _pwshTime);
   }, skip: _hasPwsh ? false : 'needs Windows with PowerShell 7');
 }
+
+/// How long a test that starts PowerShell may take. Each start is a real
+/// one, and a test makes up to ten: about a second each on a PC at rest,
+/// many times that on a busy one, and more for the first in a while.
+/// Starting it is what is tested, so these tests get the time it takes.
+const _pwshTime = Timeout(Duration(minutes: 5));
 
 /// Whether PowerShell 7 can be started on this PC.
 final bool _hasPwsh = () {
