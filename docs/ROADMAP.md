@@ -662,6 +662,12 @@ Done:
   tests know Google's hosts, and hold the sign-in to its one scope, its
   one host and the secure storage. Nothing in the app calls it yet, and
   it was not tried against Google itself.
+- **(4), 2026-12-18.** The app's folder on Drive (`GoogleDrive`): the
+  sync files in it are listed, read and written, nothing is removed. A
+  new file goes there in one request of two parts, at most 5 MB. A rule
+  test holds it to its host, its four requests and the folder. Nothing in
+  the app calls it yet. **Open until a real account is tried:** whether
+  Drive sends a download on to another host, which the app would refuse.
 
 ## Later on 2026-11-21
 

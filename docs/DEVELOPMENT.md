@@ -1909,9 +1909,9 @@ crosses to the other.
 Being built since 2026-12-18, so that the sync also works without a
 program that carries a folder ([ROADMAP.md](ROADMAP.md), point 9): the
 app is to keep its sync file in its own hidden folder in the user's
-Google Drive. **So far only the sign-in exists, and nothing in the app
-calls it**: no button, no request to Drive, and Google is never
-contacted.
+Google Drive. **So far the sign-in exists, and what lists, reads and
+writes the files on Drive, and nothing in the app calls either**: no
+button, no sync with Drive, and Google is never contacted.
 
 The sign-in is Google's flow for devices, the only one that needs neither
 a page inside the app nor a port on this PC. `GoogleAuth`
@@ -1961,6 +1961,46 @@ that are refused, that nothing is sent on where Google points and no
 cookie is kept, and the sign-in through waiting, slowing down, a refusal,
 a code that ran out, a restart of the app, renewal and signing out.
 **Not tried:** Google itself.
+
+### The app's folder on Drive
+
+`GoogleDrive` (`lib/features/google/google_drive.dart`) is the app's own
+hidden folder in the user's Drive (`appDataFolder`), as far as the sync
+needs it. It talks to `www.googleapis.com` through a `SafeHttpClient`
+that may ask no other host, and sends the hourly token of the sign-in
+with every request; if Drive does not take it ("401"), a new one is
+asked for, once.
+
+- `list` reads the listing of that folder, a hundred files a page and
+  ten pages at most, and keeps the entries that are sync files: a name
+  a copy gives its own (`syncDeviceOf`), an id of letters, digits, "-"
+  and "_" (it goes into an address), and a time. Drive can hold two files
+  of one name; of such the one written last is listed.
+- `read` gives a file's bytes, up to the limit the caller names; a file
+  that is gone, or longer than that, gives nothing. What the bytes hold
+  is for `readSyncFile` to judge, as with a file from the sync folder.
+- `write` sends new bytes for a file the listing gave (`PATCH`), or
+  makes a new file in the folder: one request of two parts, the name and
+  the folder, then the bytes, parted by a line made up at random each
+  time. Only a sync file's name is written, and at most 5 MB, which is
+  what Drive takes in one piece.
+
+Nothing is removed, shared or moved there. A refusal of Drive becomes a
+`GoogleFailure`: no room left (`driveFull`), too many requests or a
+server error (`unreachable`, to be tried again), the Drive API not
+switched on in the Google Cloud project (`appRefused`), anything else
+`unexpected`. A redirect to another host is refused; **whether Drive
+sends a download on to another host is not known** until it is tried
+with a real account.
+
+Tested (`test/features/google/google_drive_test.dart`) against a
+stand-in for the Drive API that holds files in memory
+(`test/support/stand_in_drive.dart`): the listing (other names, two
+files of one name, pages, entries and listings that are not as
+documented), reading byte for byte, a file that is gone or too long,
+writing a new file and new bytes, a file that went missing in between,
+names that are refused, the token and its renewal, every refusal, and
+that no request removes anything. **Not tried:** Drive itself.
 
 ## Downloads
 

@@ -42,6 +42,13 @@ enum GoogleFailure {
   /// The sign-in could not be kept on this PC, or read from where it is
   /// kept.
   notKept,
+
+  /// The user's Drive has no room left.
+  driveFull,
+
+  /// A file is larger than Drive takes in one piece, or than the app
+  /// reads.
+  tooLarge,
 }
 
 /// Says why, and nothing else: no address, no code and no token is in it.

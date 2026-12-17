@@ -77,32 +77,37 @@ void main() {
           r'''xyz|info|bd))['"/:]''',
         ),
       );
-      expect({for (final hit in hosts) hit.match.group(1)!}, {
-        'api.themoviedb.org',
-        'image.tmdb.org',
-        'graphql.anilist.co',
-        's4.anilist.co',
-        // Where the app signs in to Google, for the sync through Drive.
-        'oauth2.googleapis.com',
-        // In the name of the one scope that is asked for.
-        'www.googleapis.com',
-        // The page the user types the code on, in a browser of their own.
-        // It is shown; the app never contacts it.
-        'www.google.com',
-      });
+      expect(
+        {for (final hit in hosts) hit.match.group(1)!},
+        {
+          'api.themoviedb.org',
+          'image.tmdb.org',
+          'graphql.anilist.co',
+          's4.anilist.co',
+          // Where the app signs in to Google, for the sync through Drive.
+          'oauth2.googleapis.com',
+          // In the name of the one scope that is asked for.
+          'www.googleapis.com',
+          // The page the user types the code on, in a browser of their own.
+          // It is shown; the app never contacts it.
+          'www.google.com',
+        },
+      );
       expect(
         {
           for (final hit in hosts)
             if (hit.match.group(1)!.contains('google')) hit.file,
         },
-        {'lib/features/google/google_auth.dart'},
+        {
+          'lib/features/google/google_auth.dart',
+          'lib/features/google/google_drive.dart',
+        },
       );
     });
 
     test('the sign-in to Google asks for one scope, at Google alone, and '
         'shows a code: it opens no page and listens on no port', () {
       const authFile = 'lib/features/google/google_auth.dart';
-      const signInFile = 'lib/features/google/google_sign_in.dart';
       final auth = File(authFile).readAsStringSync();
 
       // One scope, the app's own hidden folder, named in one place.
@@ -144,25 +149,96 @@ void main() {
       );
 
       // The page for the code is Google's, or it is the one written here.
-      expect(
-        auth,
-        contains("Uri.parse('https://www.google.com/device');"),
-      );
+      expect(auth, contains("Uri.parse('https://www.google.com/device');"));
       expect(auth, contains("url.scheme == 'https' &&"));
       expect(auth, contains('url.host == signInAddress.host &&'));
 
       // What opens a page, starts a browser or listens is forbidden for
-      // all of the code (the tests above and below); and the sign-in
-      // touches no file and no setting.
+      // all of the code (the tests above and below); and neither the
+      // sign-in nor what talks to Drive touches a file or a setting.
       expect(
         _hits(
           [
             for (final file in lib)
-              if (file.path == authFile || file.path == signInFile) file,
+              if (file.path.startsWith('lib/features/google/')) file,
           ],
           RegExp(
             r'dart:io|\bFile\(|\bDirectory\(|KeyValueStore|'
             r'SharedPreferences|shared_preferences|LibraryDb|Clipboard',
+          ),
+        ),
+        isEmpty,
+      );
+    });
+
+    test('on Drive the app lists, reads and writes sync files in its own '
+        'hidden folder, and removes nothing', () {
+      const driveFile = 'lib/features/google/google_drive.dart';
+      final source = [
+        for (final file in lib)
+          if (file.path == driveFile) file,
+      ];
+      final drive = File(driveFile).readAsStringSync();
+
+      // Google's host for Drive, over https, and nobody a caller names.
+      expect(drive, contains("static const host = 'www.googleapis.com';"));
+      expect(drive, contains('_endpoint = endpoint ?? Uri.https(host);'));
+      expect(
+        drive,
+        contains('isAllowedHost: (name) => name == (endpoint?.host ?? host),'),
+      );
+      expect(
+        _hits(lib, RegExp(r'\bGoogleDrive\(')).map((hit) => hit.file).toSet(),
+        {driveFile},
+      );
+
+      // Four requests: the listing of the app's folder, a file's bytes,
+      // new bytes for a file, and a new file in that folder.
+      expect(
+        [
+          for (final hit in _hits(source, RegExp(r"path: '([^']*)'")))
+            hit.match[1],
+        ],
+        [
+          '/drive/v3/files',
+          r'/drive/v3/files/${file.id}',
+          r'/upload/drive/v3/files/${replacing.id}',
+          '/upload/drive/v3/files',
+        ],
+      );
+      expect(
+        [
+          for (final hit in _hits(source, RegExp(r'_http\.(\w+)\(')))
+            hit.match[1],
+        ],
+        // The first drops the connections; it asks for nothing.
+        ['close', 'get', 'get', 'patchBytes', 'postBytes'],
+      );
+      expect(drive, contains("static const folder = 'appDataFolder';"));
+      expect(drive, contains("'spaces': folder,"));
+      expect(drive, contains("'parents': [folder],"));
+
+      // Only a sync file is listed, and only one is written; what Drive
+      // calls a file goes into an address only if it is letters, digits,
+      // "-" and "_".
+      expect(
+        drive,
+        contains(
+          'if (name is! String || syncDeviceOf(name) == null) return null;',
+        ),
+      );
+      expect(drive, contains('if (syncDeviceOf(name) == null) {'));
+      expect(drive, contains(r"RegExp(r'^[A-Za-z0-9_-]{1,128}$')"));
+      expect(drive, contains('!_id.hasMatch(id)'));
+
+      // Nothing is removed there, and nothing is shared or moved.
+      expect(
+        _hits(
+          source,
+          RegExp(
+            r'delete|DELETE|trash|permissions|addParents|removeParents|'
+            r'/copy|/export',
+            caseSensitive: false,
           ),
         ),
         isEmpty,
@@ -814,13 +890,10 @@ void main() {
         contains(r"String toString() => 'GoogleException(${failure.name})';"),
       );
       expect(
-        _hits(
-          [
-            for (final file in lib)
-              if (file.path.startsWith('lib/features/google/google_')) file,
-          ],
-          RegExp(r'\bprint\(|debugPrint|\blog\(|stderr|stdout'),
-        ),
+        _hits([
+          for (final file in lib)
+            if (file.path.startsWith('lib/features/google/google_')) file,
+        ], RegExp(r'\bprint\(|debugPrint|\blog\(|stderr|stdout')),
         isEmpty,
       );
     });
