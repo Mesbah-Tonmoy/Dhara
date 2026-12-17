@@ -1904,6 +1904,64 @@ makes one sync, a little later; and, with each library in a background
 isolate of its own and its file on disk as in the app, what one PC knows
 crosses to the other.
 
+### Signing in to Google
+
+Being built since 2026-12-18, so that the sync also works without a
+program that carries a folder ([ROADMAP.md](ROADMAP.md), point 9): the
+app is to keep its sync file in its own hidden folder in the user's
+Google Drive. **So far only the sign-in exists, and nothing in the app
+calls it**: no button, no request to Drive, and Google is never
+contacted.
+
+The sign-in is Google's flow for devices, the only one that needs neither
+a page inside the app nor a port on this PC. `GoogleAuth`
+(`lib/features/google/google_auth.dart`) speaks it:
+
+- `requestCode` asks `oauth2.googleapis.com` for a code, naming the
+  client and the one scope, `drive.appdata`. The answer holds what the
+  user types and where: Google's page for it, which the user opens in a
+  browser of their own. An address is shown only if it is https and on
+  `www.google.com`; anything else in the answer is replaced by the one
+  the app knows.
+- `ask` asks whether the user has typed the code: not yet, not yet and
+  asking too often, or the sign-in (a token that renews, and one that a
+  request carries for an hour). A sign-in without the first, or for
+  another scope than the one asked, is refused.
+- `renew` gets a new hourly token, and `revoke` tells Google that a
+  sign-in is over.
+
+Everything goes out as a form through `SafeHttpClient.postForm`, which
+follows no redirect. Every answer is untrusted input: codes and tokens
+are visible ASCII of a bounded length, times are whole seconds within
+bounds, and what is not as Google documents it is
+`GoogleFailure.unexpected`. A `GoogleException` says its kind and nothing
+else.
+
+`GoogleSignIn` (`lib/features/google/google_sign_in.dart`) is the
+sign-in as the app keeps it. `begin` and `waitFor` make one: it asks as
+often as Google said (less often when told to slow down), a connection
+that is gone for a moment does not end the wait, and it ends when the
+user said no, when the code ran out, or when the caller says that nobody
+waits any more (a sign-in that arrives just then is revoked, not kept).
+The renewing token is kept in the secure storage (`SecretStore`, the
+name `google`) and nowhere else; the hourly one stays in memory, is
+renewed a minute before it runs out, and once for however many callers
+wait. A sign-in Google no longer takes is removed. `signOut` removes it
+from this PC first and then tells Google, and says whether Google heard.
+
+The client the app signs in as (`GoogleApp`: an id and a secret of the
+kind "TVs and Limited Input devices", from the user's own Google Cloud
+project) is given by the caller; where it comes from is the step that
+builds Settings. It is in no file of the repository.
+
+Tested (`test/features/google/`) against a stand-in for Google's service
+on the loopback interface (`test/support/stand_in_google.dart`): what is
+sent for each question, every answer Google documents, dozens of answers
+that are refused, that nothing is sent on where Google points and no
+cookie is kept, and the sign-in through waiting, slowing down, a refusal,
+a code that ran out, a restart of the app, renewal and signing out.
+**Not tried:** Google itself.
+
 ## Downloads
 
 Phase 9, built on 2026-12-10 (version 1.4.0); the plan and its steps are
@@ -2462,7 +2520,8 @@ lib/features/details/  the page of a title: copies, episodes, what to play
 lib/features/browse/   search and browse: query, controller, grid
 lib/features/playback/ which copy to play, and opening the player
 lib/features/        the other features: sources, indexer, metadata,
-                     player, history, my_list, snapshot, update, sync
+                     player, history, my_list, snapshot, update, sync,
+                     google
 windows/runner/      the Windows window (frameless title bar support)
 test/                automated tests (run anywhere)
 test/fixtures/       saved server answers the adapter tests run against

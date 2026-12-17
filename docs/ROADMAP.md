@@ -653,6 +653,15 @@ Done:
 
 - **(2), 2026-12-18.** `SafeHttpClient.postForm`, `postBytes` and
   `patchBytes`. Nothing in the app calls them yet.
+- **(3), 2026-12-18.** The sign-in (`lib/features/google/`): `GoogleAuth`
+  asks for a code, asks whether the user typed it, renews and revokes;
+  `GoogleSignIn` waits for the user, keeps the sign-in in the secure
+  storage, hands out what a request needs and signs out. The user agreed
+  to the brief's lines on 2026-12-18; section 2, Network, Untrusted input
+  and Secrets have theirs, the one for Privacy comes with (6). The rule
+  tests know Google's hosts, and hold the sign-in to its one scope, its
+  one host and the secure storage. Nothing in the app calls it yet, and
+  it was not tried against Google itself.
 
 ## Later on 2026-11-21
 

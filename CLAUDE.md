@@ -32,7 +32,7 @@ The inspiration is the Android app **Ctent** (ctent-app.vercel.app). It merges m
 
 **Scope**
 
-- Personal use only: free, no payments, accounts, ads or telemetry, and no public distribution.
+- Personal use only: free, no payments, accounts, ads or telemetry, and no public distribution. The one exception to "no accounts": the user may sign in to their own Google account, in their own browser, so that the app can keep its sync file in their Google Drive (section 7). The app has no accounts of its own and never sees a password.
 - It's a **client only**, like Kodi or Infuse. It never hosts or re-shares content, and it streams directly from servers to my PC.
 
 **Priorities, in order**
@@ -194,6 +194,7 @@ Each phase is split into small increments, each with its own commit message (sec
 - A production build also fetches the library snapshot from the one https address built into it, without cookies, with a size limit, and sends nothing about the user or the library. On its first start it tests the servers of the starter list (their listed URLs only) and enables the ones it can read.
 - A production build that was given an update address also asks that one https address, at most once a day and when the user asks, whether a newer version exists, and on the user's click fetches the installer from the same host: without cookies, with a size limit, and sending nothing about the user, the library or the installed version.
 - A download comes from an enabled source through the same client as every other request (same redirect rule, no cookies), takes no more than the length the server gave, and gives up when nothing arrives for a while. A broken download goes on where it stopped only if the server says the file is still the same; otherwise it starts again. Downloads run only while the app is open.
+- If the user signs in to Google for syncing, the app also contacts Google over HTTPS, at two hosts only: `oauth2.googleapis.com` (to sign in, to renew the token and to sign out) and `www.googleapis.com` (the Drive API). The sign-in is Google's flow for devices: the app shows an address and a code, and the user opens that address in their own browser and signs in there. The app opens no page, listens on no port and never asks for or sees a password. It asks for one scope only, `drive.appdata` (the app's own hidden folder in the user's Drive), and there it lists, reads and writes only sync files of the name a copy gives its own. These requests go through the same client as every other request: no cookies, a timeout, a size limit, and redirects only between those two hosts. Without a sign-in Google is never contacted.
 - Only `http`/`https` schemes are allowed. Never use `file://` or other schemes coming from server responses.
 - Redirects are allowed only to the same host or another configured source, and are capped.
 - Every request has a timeout and a size limit.
@@ -206,6 +207,7 @@ Each phase is split into small increments, each with its own commit message (sec
 - A snapshot is untrusted input like a server's answer: it is parsed strictly, and a video's or folder's address is taken only if it lies on a server of the source list.
 - An update notice is untrusted input like a server's answer: it is parsed strictly and believed only if its signature fits the public key built into the app. The installer's address is taken only if it is https and on the host of the update address.
 - A sync file is untrusted input like a server's answer: it is parsed strictly, and a video's address is taken only if it lies on a server of the source list.
+- Google's answers are untrusted input like a server's answer: they are parsed strictly, and a sync file fetched from Drive is read exactly as one from the sync folder.
 
 **Files**
 
@@ -218,6 +220,7 @@ Each phase is split into small increments, each with its own commit message (sec
 - Store the TMDB key in OS secure storage. Never commit it or log it.
 - Exception: a production build carries a TMDB key given at build time from outside the repository; it is never committed, logged or shown. The development build keeps the key in OS secure storage.
 - The key that signs updates: its private half never enters the repository, a build or the app; the public half is given at build time.
+- The Google sign-in: the token Google gives, and the client id and client secret of the user's own Google Cloud project, are kept in OS secure storage only; never in a settings file, never logged or shown, never committed. A production build may carry the client id and secret given at build time from outside the repository, like the TMDB key. Signing out removes the token from this PC and asks Google to revoke it.
 
 **Privacy**
 

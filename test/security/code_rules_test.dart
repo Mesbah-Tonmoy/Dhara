@@ -68,23 +68,105 @@ void main() {
       );
     });
 
-    test('the only hosts named in the code are TMDB and AniList', () {
-      final named = <String>{
-        for (final hit in _hits(
-          lib,
-          RegExp(
-            r'''['"/]((?:[a-z0-9-]+\.)+(?:org|co|com|net|io|app|dev|tv|me|'''
-            r'''xyz|info|bd))['"/:]''',
-          ),
-        ))
-          hit.match.group(1)!,
-      };
-      expect(named, {
+    test('the only hosts named in the code are TMDB, AniList and, where the '
+        'app signs in to it, Google', () {
+      final hosts = _hits(
+        lib,
+        RegExp(
+          r'''['"/]((?:[a-z0-9-]+\.)+(?:org|co|com|net|io|app|dev|tv|me|'''
+          r'''xyz|info|bd))['"/:]''',
+        ),
+      );
+      expect({for (final hit in hosts) hit.match.group(1)!}, {
         'api.themoviedb.org',
         'image.tmdb.org',
         'graphql.anilist.co',
         's4.anilist.co',
+        // Where the app signs in to Google, for the sync through Drive.
+        'oauth2.googleapis.com',
+        // In the name of the one scope that is asked for.
+        'www.googleapis.com',
+        // The page the user types the code on, in a browser of their own.
+        // It is shown; the app never contacts it.
+        'www.google.com',
       });
+      expect(
+        {
+          for (final hit in hosts)
+            if (hit.match.group(1)!.contains('google')) hit.file,
+        },
+        {'lib/features/google/google_auth.dart'},
+      );
+    });
+
+    test('the sign-in to Google asks for one scope, at Google alone, and '
+        'shows a code: it opens no page and listens on no port', () {
+      const authFile = 'lib/features/google/google_auth.dart';
+      const signInFile = 'lib/features/google/google_sign_in.dart';
+      final auth = File(authFile).readAsStringSync();
+
+      // One scope, the app's own hidden folder, named in one place.
+      final scopes = _hits(lib, RegExp(r'''auth/[a-z.]+(?=['"])'''));
+      expect(
+        [for (final hit in scopes) '${hit.file}: ${hit.match[0]}'],
+        ['$authFile: auth/drive.appdata'],
+      );
+
+      // Asked of Google's sign-in host over https, and of nobody a caller
+      // names: only tests give it another place to ask.
+      expect(auth, contains("static const host = 'oauth2.googleapis.com';"));
+      expect(auth, contains('_endpoint = endpoint ?? Uri.https(host);'));
+      expect(
+        auth,
+        contains('isAllowedHost: (name) => name == (endpoint?.host ?? host),'),
+      );
+      expect(_hits(lib, RegExp(r'\bendpoint:')), isEmpty);
+      expect(
+        _hits(lib, RegExp(r'\bGoogleAuth\(')).map((hit) => hit.file).toSet(),
+        {authFile},
+        reason:
+            'Whoever makes one gives it the client and nothing else: no '
+            'client of its own, no other place to ask.',
+      );
+
+      // A form, which carries the code, the client's secret or the
+      // sign-in itself, is sent from that one file, and so are those.
+      expect(
+        _hits(lib, RegExp(r'\.postForm\(')).map((hit) => hit.file).toSet(),
+        {authFile},
+      );
+      expect(
+        _hits(
+          lib,
+          RegExp(r'''['"](client_secret|refresh_token|device_code)['"]'''),
+        ).map((hit) => hit.file).toSet(),
+        {authFile},
+      );
+
+      // The page for the code is Google's, or it is the one written here.
+      expect(
+        auth,
+        contains("Uri.parse('https://www.google.com/device');"),
+      );
+      expect(auth, contains("url.scheme == 'https' &&"));
+      expect(auth, contains('url.host == signInAddress.host &&'));
+
+      // What opens a page, starts a browser or listens is forbidden for
+      // all of the code (the tests above and below); and the sign-in
+      // touches no file and no setting.
+      expect(
+        _hits(
+          [
+            for (final file in lib)
+              if (file.path == authFile || file.path == signInFile) file,
+          ],
+          RegExp(
+            r'dart:io|\bFile\(|\bDirectory\(|KeyValueStore|'
+            r'SharedPreferences|shared_preferences|LibraryDb|Clipboard',
+          ),
+        ),
+        isEmpty,
+      );
     });
   });
 
@@ -696,6 +778,48 @@ void main() {
             r'BCryptSignHash|BCryptGenerateKeyPair|BCryptExportKey|'
             r'ECCPRIVATEBLOB|PRIVATE KEY',
           ),
+        ),
+        isEmpty,
+      );
+    });
+
+    test('the sign-in to Google is kept in the secure storage, under one '
+        'name, and nowhere else', () {
+      const signInFile = 'lib/features/google/google_sign_in.dart';
+      final signIn = File(signInFile).readAsStringSync();
+
+      // One name, used by the one thing that keeps the sign-in.
+      expect(signIn, contains("static const tokenName = 'google';"));
+      expect(
+        _hits(lib, RegExp(r'\btokenName\b')).map((hit) => hit.file).toSet(),
+        {signInFile},
+      );
+      // Kept, read and removed through the secure storage only.
+      expect(signIn, contains('final SecretStore _secrets;'));
+      expect(
+        [
+          for (final hit in _hits(lib, RegExp(r'_secrets\.\w+\([^)]*\)')))
+            if (hit.file == signInFile) hit.match[0],
+        ],
+        [
+          '_secrets.read(tokenName)',
+          '_secrets.write(tokenName, refresh)',
+          '_secrets.delete(tokenName)',
+        ],
+      );
+      // What a request carries stays in memory, and what an error says
+      // is its kind alone.
+      expect(
+        File('lib/features/google/google_auth.dart').readAsStringSync(),
+        contains(r"String toString() => 'GoogleException(${failure.name})';"),
+      );
+      expect(
+        _hits(
+          [
+            for (final file in lib)
+              if (file.path.startsWith('lib/features/google/google_')) file,
+          ],
+          RegExp(r'\bprint\(|debugPrint|\blog\(|stderr|stdout'),
         ),
         isEmpty,
       );
