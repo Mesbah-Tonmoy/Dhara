@@ -869,6 +869,12 @@ package:
 - One total time limit (15 s) and one size limit (4 MB, counted after
   decompression) per request; folder pages get 8 MB.
 - No cookies, no proxy settings, and error messages never contain a URL.
+- What it sends goes out with its length, in one piece: JSON
+  (`postJson`), a form (`postForm`), or bytes as they are (`postBytes`,
+  `patchBytes`). None of these follows a redirect, so a body reaches the
+  host that was asked and nobody else. The form and the bytes are there
+  for the sign-in to Google Drive ([ROADMAP.md](ROADMAP.md), point 9);
+  nothing in the app calls them yet.
 
 ### Adapters
 

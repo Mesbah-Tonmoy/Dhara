@@ -444,8 +444,162 @@ void main() {
     });
   });
 
+  group('postForm', () {
+    test('sends the fields as a form and returns the answer', () async {
+      late String sent;
+      routes['/token'] = (request) async {
+        sent = await utf8.decodeStream(request);
+        request.response
+          // What a sign-in service answers while the user has not agreed yet.
+          ..statusCode = 428
+          ..headers.contentType = ContentType.json
+          ..write('{"error":"authorization_pending"}');
+        await request.response.close();
+      };
+      const fields = {
+        'grant_type': 'urn:ietf:params:oauth:grant-type:device_code',
+        'code': 'a b+c/d=e&f',
+        'name': 'ধারা',
+      };
+
+      final response = await client.postForm(at('/token'), fields);
+
+      final request = seen.single;
+      expect(request.method, 'POST');
+      expect(
+        request.headers.value(HttpHeaders.contentTypeHeader),
+        'application/x-www-form-urlencoded',
+      );
+      // With its length, in one piece, like every body the client sends.
+      expect(request.headers.contentLength, utf8.encode(sent).length);
+      expect(request.headers.chunkedTransferEncoding, isFalse);
+      // Every sign that means something in a form is escaped.
+      expect(sent, isNot(contains(' ')));
+      expect('&'.allMatches(sent), hasLength(fields.length - 1));
+      expect(Uri.splitQueryString(sent), fields);
+      // Any status is an answer, to be read by whoever asked.
+      expect(response.statusCode, 428);
+      expect(jsonDecode(response.body), {'error': 'authorization_pending'});
+    });
+
+    test('never follows a redirect: the fields reach the host that was '
+        'asked and nobody else', () async {
+      for (final status in const [301, 302, 303, 307, 308]) {
+        seen.clear();
+        routes['/token'] = (request) async {
+          await request.drain<void>();
+          request.response
+            ..statusCode = status
+            ..headers.set(
+              HttpHeaders.locationHeader,
+              at('/hello', host: 'localhost').toString(),
+            );
+          await request.response.close();
+        };
+
+        final response = await client.postForm(at('/token'), {'code': 'x'});
+
+        expect(response.statusCode, status);
+        expect(seen.map((request) => request.uri.path), ['/token']);
+      }
+    });
+
+    test('refuses a host that is not allowed, without contacting anyone',
+        () async {
+      await expectLater(
+        client.postForm(at('/token', host: 'localhost.localdomain'), const {}),
+        failsWith(SafeHttpFailure.blockedUrl),
+      );
+      expect(seen, isEmpty);
+    });
+  });
+
+  group('postBytes and patchBytes', () {
+    // Not text: every value a byte can have, twice over.
+    final bytes = [for (var i = 0; i < 512; i++) i % 256];
+
+    test('send the bytes as they are, named as the caller says', () async {
+      for (final method in const ['POST', 'PATCH']) {
+        seen.clear();
+        late List<int> sent;
+        routes['/upload'] = (request) async {
+          sent = [
+            for (final chunk in await request.toList()) ...chunk,
+          ];
+          request.response
+            ..headers.contentType = ContentType.json
+            ..write('{"id":"1"}');
+          await request.response.close();
+        };
+        final send = method == 'POST' ? client.postBytes : client.patchBytes;
+
+        final response = await send(
+          at('/upload'),
+          bytes,
+          contentType: 'multipart/related; boundary=dhara',
+          headers: {'Authorization': 'Bearer t'},
+        );
+
+        final request = seen.single;
+        expect(request.method, method);
+        expect(
+          request.headers.value(HttpHeaders.contentTypeHeader),
+          'multipart/related; boundary=dhara',
+        );
+        expect(request.headers.contentLength, bytes.length);
+        expect(request.headers.chunkedTransferEncoding, isFalse);
+        expect(request.headers.value('authorization'), 'Bearer t');
+        expect(sent, bytes);
+        expect(jsonDecode(response.body), {'id': '1'});
+      }
+    });
+
+    test('never follow a redirect', () async {
+      routes['/upload'] = (request) async {
+        await request.drain<void>();
+        request.response
+          ..statusCode = HttpStatus.temporaryRedirect
+          ..headers.set(HttpHeaders.locationHeader, '/hello');
+        await request.response.close();
+      };
+
+      final posted = await client.postBytes(
+        at('/upload'),
+        bytes,
+        contentType: 'application/gzip',
+      );
+      final patched = await client.patchBytes(
+        at('/upload'),
+        bytes,
+        contentType: 'application/gzip',
+      );
+
+      expect(posted.statusCode, 307);
+      expect(patched.statusCode, 307);
+      expect(seen.map((request) => request.uri.path), ['/upload', '/upload']);
+    });
+
+    test('the size limit is for the answer', () async {
+      routes['/upload'] = (request) async {
+        await request.drain<void>();
+        request.response.write('x' * 2000);
+        await request.response.close();
+      };
+
+      await expectLater(
+        client.patchBytes(
+          at('/upload'),
+          bytes,
+          contentType: 'application/gzip',
+          maxBytes: 1000,
+        ),
+        failsWith(SafeHttpFailure.tooLarge),
+      );
+    });
+  });
+
   group('download', () {
-    late Directory folder;
+late Directory folder;
 
     setUp(() => folder = Directory.systemTemp.createTempSync('dhara-http-'));
     tearDown(() => folder.deleteSync(recursive: true));

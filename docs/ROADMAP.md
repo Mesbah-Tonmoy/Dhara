@@ -599,6 +599,61 @@ Seen while this was built, and left as it is:
   after them: B with a rounded play triangle (`darkRounded`) and a dark F
   (`darkWater`).
 
+### 9. Signing in to Google Drive, for the sync
+
+Asked for on 2026-12-12: the sync of point 7 without the Google Drive
+program on the PC. Google takes no password from another app, so the user
+chose a sign-in in the browser with a token that reaches only the app's
+own files. The folder way stays.
+
+Found in Google's documentation on 2026-12-15:
+
+- **The sign-in:** Google's flow for devices ("TVs and Limited Input
+  devices"). The app shows an address and a code, the user opens the
+  address in a browser of their own (on the PC or a phone) and types the
+  code. Google allows it for a few scopes only, `drive.appdata` and
+  `drive.file` among them. It needs no port on this PC and no page inside
+  the app. Google's flow for desktop apps comes back to a port on the PC
+  (a listener, and a browser the app starts); pasting a code into the app
+  and an address scheme of the app's own are no longer supported.
+- **The scope:** `drive.appdata`, the app's own hidden folder in the
+  user's Drive. Google calls it non-sensitive.
+- **A Google Cloud project in "Testing"** gives a sign-in that ends after
+  seven days, to at most 100 listed users. One that is published ("In
+  production") is open to any Google account. For non-sensitive scopes
+  alone verification is not mandatory; without it the consent page shows
+  no name or logo of the app. **Not confirmed:** that such a project
+  shows no warning page and has no cap of 100 users; a real sign-in will
+  tell.
+- A simple upload to Drive takes 5 MB at most; a sync file may be 16 MB
+  by the reader's limit, and is far smaller in practice.
+
+Agreed with the user on 2026-12-18:
+
+- The user opens the browser; the app starts nothing.
+- Friends sign in with their own Google accounts, through the user's
+  Google Cloud project: its client id and secret are given to a
+  production build from outside the repository, like the TMDB key, and a
+  development build takes them in Settings and keeps them in the
+  credential store. They are in no tracked file.
+- The lines the brief needs (section 2, and Network, Untrusted input,
+  Secrets and Privacy of section 7) were proposed on 2026-12-15; each is
+  written into the brief with the increment that needs it, once the user
+  has agreed to its words.
+
+The increments: (1) the docs say that downloads were tried on BDIX
+servers; (2) `SafeHttpClient` can post a form and send bytes; (3) signing
+in: asking for a code, waiting, renewing the token, signing out, the
+token in the credential store; (4) the app's folder on Drive: listing,
+reading and writing sync files; (5) `SyncController` syncs with Drive as
+it does with the folder; (6) Settings, and what a build is given;
+(7) tried with a real account, docs, the manual test list, version 1.5.0.
+
+Done:
+
+- **(2), 2026-12-18.** `SafeHttpClient.postForm`, `postBytes` and
+  `patchBytes`. Nothing in the app calls them yet.
+
 ## Later on 2026-11-21
 
 - **Corrections.** `index.circleftp.net` is not dead: its folder

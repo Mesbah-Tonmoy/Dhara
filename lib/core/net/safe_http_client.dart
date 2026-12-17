@@ -170,7 +170,76 @@ class SafeHttpClient {
     Duration? timeout,
     int? maxBytes,
   }) =>
-      _send('POST', url, headers, jsonEncode(body), timeout, maxBytes);
+      _send(
+        'POST',
+        url,
+        headers,
+        _Body(utf8.encode(jsonEncode(body)), _jsonType),
+        timeout,
+        maxBytes,
+      );
+
+  /// Posts [fields] as a form (`application/x-www-form-urlencoded`), the
+  /// way a sign-in service takes what it is asked. Like [postJson] it never
+  /// follows a redirect, so what the fields hold (a code, a token) reaches
+  /// the host of [url] and nobody else.
+  Future<SafeHttpResponse> postForm(
+    Uri url,
+    Map<String, String> fields, {
+    Map<String, String> headers = const {},
+    Duration? timeout,
+    int? maxBytes,
+  }) =>
+      _send(
+        'POST',
+        url,
+        headers,
+        _Body(utf8.encode(Uri(queryParameters: fields).query), _formType),
+        timeout,
+        maxBytes,
+      );
+
+  /// Posts [bytes] as they are, named as [contentType]: a file sent to a
+  /// service that keeps it. [maxBytes] is for the answer, as everywhere;
+  /// how much is sent is the caller's to limit. Never follows a redirect.
+  Future<SafeHttpResponse> postBytes(
+    Uri url,
+    List<int> bytes, {
+    required String contentType,
+    Map<String, String> headers = const {},
+    Duration? timeout,
+    int? maxBytes,
+  }) =>
+      _send(
+        'POST',
+        url,
+        headers,
+        _Body(bytes, contentType),
+        timeout,
+        maxBytes,
+      );
+
+  /// The same as [postBytes] with the method `PATCH`: what a service
+  /// keeps under [url] is replaced by [bytes].
+  Future<SafeHttpResponse> patchBytes(
+    Uri url,
+    List<int> bytes, {
+    required String contentType,
+    Map<String, String> headers = const {},
+    Duration? timeout,
+    int? maxBytes,
+  }) =>
+      _send(
+        'PATCH',
+        url,
+        headers,
+        _Body(bytes, contentType),
+        timeout,
+        maxBytes,
+      );
+
+  static const _jsonType = 'application/json; charset=utf-8';
+  static const _formType = 'application/x-www-form-urlencoded';
 
   /// Finds out where [url] leads and what answers there, without
   /// downloading it: redirects are followed under the same rules as [get],
@@ -267,7 +336,7 @@ class SafeHttpClient {
     String method,
     Uri url,
     Map<String, String> headers,
-    String? jsonBody,
+    _Body? body,
     Duration? timeout,
     int? maxBytes, {
     bool readBody = true,
@@ -280,7 +349,7 @@ class SafeHttpClient {
       method,
       url,
       headers,
-      jsonBody,
+      body,
       maxBytes ?? this.maxBytes,
       readBody: readBody,
       save: save,
@@ -301,7 +370,7 @@ class SafeHttpClient {
     String method,
     Uri url,
     Map<String, String> headers,
-    String? jsonBody,
+    _Body? body,
     int maxBytes, {
     required bool readBody,
     _Save? save,
@@ -348,14 +417,13 @@ class SafeHttpClient {
         if (carriesHeaders(url, current)) {
           headers.forEach(request.headers.set);
         }
-        if (jsonBody != null) {
-          final bytes = utf8.encode(jsonBody);
-          request.headers.contentType = ContentType.json;
+        if (body != null) {
+          request.headers.set(HttpHeaders.contentTypeHeader, body.type);
           // With the length given the body goes out in one piece. Without
           // it dart:io sends it "chunked", which some servers (Emby, for
           // one) do not read.
-          request.contentLength = bytes.length;
-          request.add(bytes);
+          request.contentLength = body.bytes.length;
+          request.add(body.bytes);
         }
 
         final response = await request.close();
@@ -686,6 +754,14 @@ class _Saved {
 
   final int from;
   final int? total;
+}
+
+/// What a request sends: its bytes, and what kind of thing they are.
+class _Body {
+  const _Body(this.bytes, this.type);
+
+  final List<int> bytes;
+  final String type;
 }
 
 /// The parts of a running call that a timeout has to stop.
