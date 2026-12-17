@@ -1909,10 +1909,10 @@ crosses to the other.
 Being built since 2026-12-18, so that the sync also works without a
 program that carries a folder ([ROADMAP.md](ROADMAP.md), point 9): the
 app is to keep its sync file in its own hidden folder in the user's
-Google Drive. **So far the sign-in exists, what lists, reads and writes
-the files on Drive, and a `SyncController` that can sync with Drive; but
-nothing in the app signs in or switches it on**: no button, and Google is
-never contacted.
+Google Drive. **So far a development build can sign in, in Settings, as a
+client the user types there; a production build cannot yet** (it has no
+client, and shows nothing of it). Without a sign-in Google is never
+contacted. **Not tried with a real Google account yet.**
 
 The sign-in is Google's flow for devices, the only one that needs neither
 a page inside the app nor a port on this PC. `GoogleAuth`
@@ -2009,7 +2009,7 @@ that no request removes anything. **Not tried:** Drive itself.
 before, and the app's folder on Drive, if it was handed a `GoogleDrive`
 (`drive`) and Drive is switched on (`setDrive`, kept as the setting
 `sync.drive`; the sign-in itself is in the secure storage, not there).
-The app hands it none yet and nothing switches it on.
+`GoogleAccountController` does both when the user signs in.
 
 A sync reads each place; one that cannot be read is left out and the
 other goes on. What the other copies wrote in both is merged in one go (a
@@ -2035,6 +2035,53 @@ that are not taken, a sign-in that is over, a Drive that does not answer
 or is full, a folder and Drive at once (a PC of the one hears of a PC of
 the other through a third that has both), switching off, and another
 Drive.
+
+### The account, and Settings
+
+`GoogleAccountController` (`lib/features/google/google_account.dart`) is
+the user's Google account in this copy: the client the app signs in as,
+the sign-in, and what Settings shows of both. `main` makes one for a
+development build only, over the store the TMDB key is kept in (Windows
+Credential Manager; in memory on other systems and in a copy with a data
+folder of its own).
+
+- **The client** is the OAuth client of the user's own Google Cloud
+  project (type "TVs and Limited Input devices"). Its id and its secret
+  are typed in Settings, checked to be visible characters without a
+  blank, and kept in the secure storage as `google-client-id` and
+  `google-client-secret`; they are not shown again and are in no setting.
+  It cannot be changed or removed while signed in.
+- **Signing in** (`signIn`) asks Google for a code, shows it (`code`) and
+  waits; when the user has agreed, the sign-in is kept, the
+  `SyncController` gets a `GoogleDrive` that asks as them, and Drive is
+  switched on, which syncs at once. `cancel`, closing the dialog and
+  closing the app give the try up; a yes that comes after that is handed
+  back to Google.
+- **At the next start** (`load`) a sign-in that is kept gives the sync
+  its Drive back; Google is asked nothing until it syncs.
+- **A sign-in Google has ended** shows when a sync asks for a token: the
+  controller sees `driveProblem == signInEnded`, takes the Drive from the
+  sync and counts as signed out. `sync.drive` stays switched on, so that
+  Settings says "sign in again" and nothing is asked of Google meanwhile.
+- **Signing out** (`signOut`) removes the sign-in from this PC, tells
+  Google, takes the Drive from the sync and switches it off. If Google
+  could not be told, Settings says so. The file on Drive stays.
+
+In Settings, "Sync between PCs" has a second row, "Google Drive", if the
+app has such a controller: what `driveStatus` (`sync_words.dart`) says,
+and "Sign in…" (or "Sign in again…" and "Stop"), or "Sync now" and "Sign
+out". "Sign in…" opens the dialog of
+`lib/features/sync/ui/drive_sign_in.dart`: the fields for the client
+until one is saved, then "Get a code", then the address of Google's page
+and the code, each with a button that copies it. The app opens no page:
+the user does, in a browser of their own. The Network row of Privacy says
+that Google is contacted too, if the user signs in.
+
+Tested: the controller against the stand-ins for Google and Drive
+(`test/features/google/google_account_test.dart`), the row and the
+dialog in the whole app with stand-ins that touch no network
+(`test/features/sync/ui/drive_sign_in_test.dart`). **Not tried:** a real
+Google account, and the window itself.
 
 ## Downloads
 

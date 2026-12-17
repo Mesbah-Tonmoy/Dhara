@@ -131,7 +131,7 @@ class SyncController extends ChangeNotifier {
   /// [GoogleFailure.signInEnded] says that the user has to sign in again,
   /// [GoogleFailure.appRefused] also that there is nobody to ask Google
   /// as ([drive] is `null`).
-  GoogleFailure? get driveProblem => _driveProblem;
+  GoogleFailure? get driveProblem => driveOn ? _driveProblem : null;
 
   /// When a sync last went through, with one place at least; `null` if
   /// never.

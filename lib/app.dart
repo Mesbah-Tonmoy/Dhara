@@ -3,6 +3,7 @@ import 'package:dhara/core/images/remote_image.dart';
 import 'package:dhara/core/settings/settings_controller.dart';
 import 'package:dhara/features/browse/browse_controller.dart';
 import 'package:dhara/features/downloads/download_controller.dart';
+import 'package:dhara/features/google/google_account.dart';
 import 'package:dhara/features/history/history_controller.dart';
 import 'package:dhara/features/home/home_controller.dart';
 import 'package:dhara/features/indexer/index_controller.dart';
@@ -51,6 +52,7 @@ class DharaApp extends StatelessWidget {
     this.firstStart,
     this.updates,
     this.sync,
+    this.google,
     this.downloads,
     this.images,
     this.newCopyProber,
@@ -94,6 +96,10 @@ class DharaApp extends StatelessWidget {
   /// a folder they name; without it, nothing does.
   final SyncController? sync;
 
+  /// The user's Google account, for the sync through Drive; without
+  /// it, the app cannot sign in to Google and never contacts it.
+  final GoogleAccountController? google;
+
   /// The queue of downloads; without it, nothing can be saved to the
   /// disk and the Downloads page is empty.
   final DownloadController? downloads;
@@ -116,6 +122,7 @@ class DharaApp extends StatelessWidget {
     final firstStart = this.firstStart;
     final updates = this.updates;
     final sync = this.sync;
+    final google = this.google;
     Widget app = MaterialApp(
       title: 'Dhara',
       debugShowCheckedModeBanner: false,
@@ -166,6 +173,8 @@ class DharaApp extends StatelessWidget {
       if (updates != null)
         (child) => UpdateScope(controller: updates, child: child),
       if (sync != null) (child) => SyncScope(controller: sync, child: child),
+      if (google != null)
+        (child) => GoogleAccountScope(controller: google, child: child),
     ]) {
       app = scope(app);
     }

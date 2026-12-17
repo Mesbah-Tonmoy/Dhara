@@ -14,6 +14,7 @@ import 'package:dhara/core/window/native_window.dart';
 import 'package:dhara/core/window/window_controller.dart';
 import 'package:dhara/features/browse/browse_controller.dart';
 import 'package:dhara/features/downloads/download_controller.dart';
+import 'package:dhara/features/google/google_account.dart';
 import 'package:dhara/features/history/history_controller.dart';
 import 'package:dhara/features/home/home_controller.dart';
 import 'package:dhara/features/indexer/index_controller.dart';
@@ -98,9 +99,7 @@ Future<void> main() async {
             TmdbKeyController.secretName,
             _builtInTmdbKey,
           )
-        : Platform.isWindows && _dataFolderOverride.isEmpty
-        ? const WindowsCredentialStore()
-        : MemorySecretStore(),
+        : _secretStore(),
   );
   unawaited(tmdbKey.load());
   // Looks titles up on TMDB. A development build does so the first time
@@ -196,6 +195,14 @@ Future<void> main() async {
   // history: the other PCs hear of it soon, not only at the next round.
   myList.addListener(sync.soon);
   history.addListener(sync.soon);
+  // The sync can also go through the user's Google Drive, once they have
+  // signed in to it in Settings; until then Google is never contacted. So
+  // far a development build can: it signs in as the client the user typed
+  // there, which is kept in the secure storage like the sign-in.
+  final google = _devTools
+      ? GoogleAccountController(secrets: _secretStore(), sync: sync)
+      : null;
+  unawaited(google?.load());
   // What a media server wants to be asked with: one for playing and
   // for downloading.
   final mediaSessions = MediaSessions(
@@ -235,6 +242,7 @@ Future<void> main() async {
         firstStart: firstStart,
         updates: updates,
         sync: sync,
+        google: google,
         downloads: downloads,
         // The page that writes the library out, and reads one in for a
         // try, is a development build's.
@@ -438,6 +446,14 @@ Future<(LibraryWorker, String?, bool)> _openLibrary(String? folder) async {
 /// way to move its data. Such a build also keeps its settings in memory and
 /// neither reads nor writes the TMDB key in Windows Credential Manager.
 const _dataFolderOverride = String.fromEnvironment('DHARA_DATA_DIR');
+
+/// Where this copy keeps secrets it is given while it runs: the secure
+/// storage of the system. Other systems than Windows have none the app can
+/// use yet, and a copy with a data folder of its own (a test) is kept out
+/// of the user's: there they last for this run.
+SecretStore _secretStore() => Platform.isWindows && _dataFolderOverride.isEmpty
+    ? const WindowsCredentialStore()
+    : MemorySecretStore();
 
 /// Where a production build fetches its library snapshot from the first
 /// time it starts: an https address, given when building with

@@ -674,6 +674,16 @@ Done:
   other. A file on Drive that has not changed is not fetched again. The
   app hands the controller no Drive yet and nothing switches it on: that,
   and the brief's line for Privacy, come with (6).
+- **(6a), 2026-12-18.** (6) is done in two steps, so that the sign-in can
+  be tried with a real account before a production build gets it. This
+  one: a development build signs in, in Settings ("Sync between PCs",
+  row "Google Drive"), as the client the user types there, which is kept
+  in the secure storage like the sign-in. The dialog shows the address of
+  Google's page and the code; the app opens nothing. The brief has its
+  line for Privacy now. A production build shows nothing of it yet.
+  **Still to do, (6b):** what a production build is given
+  (`tool/package.ps1`), and where it keeps the sign-in, which its store
+  for the TMDB key cannot.
 
 ## Later on 2026-11-21
 

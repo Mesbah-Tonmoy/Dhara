@@ -126,12 +126,20 @@ void main() {
         contains('isAllowedHost: (name) => name == (endpoint?.host ?? host),'),
       );
       expect(_hits(lib, RegExp(r'\bendpoint:')), isEmpty);
+      // It is made in one place besides, for the user's account, which
+      // gives it the client and nothing else: no client of its own, no
+      // other place to ask.
+      const accountFile = 'lib/features/google/google_account.dart';
       expect(
         _hits(lib, RegExp(r'\bGoogleAuth\(')).map((hit) => hit.file).toSet(),
-        {authFile},
-        reason:
-            'Whoever makes one gives it the client and nothing else: no '
-            'client of its own, no other place to ask.',
+        {authFile, accountFile},
+      );
+      expect(
+        [
+          for (final hit in _hits(lib, RegExp(r'\bGoogleAuth\([^)]*\)')))
+            if (hit.file == accountFile) hit.match[0],
+        ],
+        ['GoogleAuth(app: app)'],
       );
 
       // A form, which carries the code, the client's secret or the
@@ -187,9 +195,19 @@ void main() {
         drive,
         contains('isAllowedHost: (name) => name == (endpoint?.host ?? host),'),
       );
+      // It is made in one place besides, for whoever signed in, and is
+      // given how to ask as them and nothing else.
+      const accountFile = 'lib/features/google/google_account.dart';
       expect(
         _hits(lib, RegExp(r'\bGoogleDrive\(')).map((hit) => hit.file).toSet(),
-        {driveFile},
+        {driveFile, accountFile},
+      );
+      expect(
+        [
+          for (final hit in _hits(lib, RegExp(r'\bGoogleDrive\([^)]*\)')))
+            if (hit.file == accountFile) hit.match[0],
+        ],
+        ['GoogleDrive(access: access)'],
       );
 
       // Four requests: the listing of the app's folder, a file's bytes,
@@ -902,6 +920,68 @@ void main() {
           '_secrets.delete(tokenName)',
         ],
       );
+      // The client the app signs in as (the user's own, typed in
+      // Settings) is kept there too, under two names of its own, by the
+      // one thing that asks for it.
+      const accountFile = 'lib/features/google/google_account.dart';
+      final account = File(accountFile).readAsStringSync();
+      expect(account, contains("static const appIdName = 'google-client-id';"));
+      expect(
+        account,
+        contains("static const appSecretName = 'google-client-secret';"),
+      );
+      expect(
+        {
+          for (final hit in _hits(lib, RegExp(r'\bapp(Id|Secret)Name\b')))
+            hit.file,
+        },
+        {accountFile},
+      );
+      expect(account, contains('final SecretStore _secrets;'));
+      expect(
+        [
+          for (final hit in _hits(lib, RegExp(r'_secrets\.\w+\([^)]*\)')))
+            if (hit.file == accountFile) hit.match[0],
+        ],
+        [
+          '_secrets.read(appIdName)',
+          '_secrets.read(appSecretName)',
+          '_secrets.write(appIdName, id)',
+          '_secrets.write(appSecretName, secret)',
+          '_secrets.delete(appIdName)',
+          '_secrets.delete(appSecretName)',
+        ],
+      );
+      // So far a development build alone can sign in, and it keeps all
+      // of that where it keeps the TMDB key.
+      expect(
+        {
+          for (final hit in _hits(lib, RegExp(r'\bGoogleAccountController\(')))
+            hit.file,
+        },
+        {accountFile, 'lib/main.dart'},
+      );
+      final main = File('lib/main.dart').readAsStringSync();
+      expect(
+        main,
+        contains(
+          'final google = _devTools\n'
+          '      ? GoogleAccountController('
+          'secrets: _secretStore(), sync: sync)\n'
+          '      : null;',
+        ),
+      );
+      // What is copied for the user to paste into their browser is the
+      // address of Google's page and the code, and nothing else.
+      const dialogFile = 'lib/features/sync/ui/drive_sign_in.dart';
+      expect(
+        [
+          for (final hit in _hits(lib, RegExp(r'\b_copy\(([^,]*),')))
+            if (hit.file == dialogFile) hit.match[1],
+        ],
+        ['String text', r"'${code.address}'", 'code.userCode'],
+      );
+
       // What a request carries stays in memory, and what an error says
       // is its kind alone.
       expect(

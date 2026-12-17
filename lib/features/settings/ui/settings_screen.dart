@@ -3,11 +3,13 @@ import 'dart:async';
 import 'package:dhara/core/app_info.dart';
 import 'package:dhara/core/settings/settings_controller.dart';
 import 'package:dhara/features/downloads/download_controller.dart';
+import 'package:dhara/features/google/google_account.dart';
 import 'package:dhara/features/metadata/tmdb_key.dart';
 import 'package:dhara/features/my_list/ui/lists_screen.dart';
 import 'package:dhara/features/player/widgets/seek_step_panel.dart';
 import 'package:dhara/features/sync/sync_controller.dart';
 import 'package:dhara/features/sync/sync_words.dart';
+import 'package:dhara/features/sync/ui/drive_sign_in.dart';
 import 'package:dhara/features/update/ui/update_dialog.dart';
 import 'package:dhara/features/update/update_controller.dart';
 import 'package:dhara/features/update/update_words.dart';
@@ -87,6 +89,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
     // A production build that can ask for updates has one.
     final updates = UpdateScope.maybeOf(context);
     final sync = SyncScope.maybeOf(context);
+    // Where the app can sign in to Google for the sync through Drive.
+    final google = GoogleAccountScope.maybeOf(context);
     final downloads = DownloadsScope.maybeOf(context);
 
     Widget group(SettingsGroup group, List<Widget> rows) => Padding(
@@ -499,23 +503,102 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     ],
                   ),
           ),
+          // Only where the app can sign in to Google.
+          if (google != null)
+            _SetRow(
+              key: const Key('set-drive'),
+              label: 'Google Drive',
+              hint: !google.isLoaded
+                  ? 'Looking for a saved sign-in …'
+                  : driveStatus(
+                      signedIn: google.isSignedIn,
+                      on: sync.driveOn,
+                      syncing: sync.isSyncing,
+                      problem: sync.driveProblem,
+                      syncedAt: sync.syncedAt,
+                      now: DateTime.now(),
+                      unheard: google.signedOutUnheard,
+                      otherCopies: sync.otherCopies,
+                      // With a folder, the row above says these.
+                      waiting: sync.folder == null ? sync.waiting : 0,
+                      refused: sync.folder == null ? sync.refused : 0,
+                    ),
+              control: google.isSignedIn
+                  ? Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        DharaButton(
+                          key: const Key('set-drive-now'),
+                          label: 'Sync now',
+                          icon: DharaIcons.refresh,
+                          small: true,
+                          onPressed: sync.isSyncing || google.isBusy
+                              ? null
+                              : () => unawaited(sync.syncNow()),
+                        ),
+                        const SizedBox(width: DharaSpace.s2),
+                        DharaButton(
+                          key: const Key('set-drive-sign-out'),
+                          label: 'Sign out',
+                          small: true,
+                          danger: true,
+                          onPressed: google.isBusy
+                              ? null
+                              : () => unawaited(google.signOut()),
+                        ),
+                      ],
+                    )
+                  : Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        DharaButton(
+                          key: const Key('set-drive-sign-in'),
+                          label: sync.driveOn ? 'Sign in again…' : 'Sign in…',
+                          icon: DharaIcons.key,
+                          small: true,
+                          onPressed: google.isLoaded
+                              ? () => unawaited(
+                                  showDriveSignInDialog(context, google),
+                                )
+                              : null,
+                        ),
+                        // The sign-in is over: syncing through Drive can
+                        // be given up instead of signing in again.
+                        if (sync.driveOn) ...[
+                          const SizedBox(width: DharaSpace.s2),
+                          DharaButton(
+                            key: const Key('set-drive-stop'),
+                            label: 'Stop',
+                            small: true,
+                            danger: true,
+                            onPressed: () => unawaited(sync.setDrive(false)),
+                          ),
+                        ],
+                      ],
+                    ),
+            ),
         ]),
       group(SettingsGroup.privacy, [
         const _SetRow(
           label: 'Telemetry',
           hint:
-              'No analytics, no crash upload, no account. Nothing to '
-              'turn off.',
+              'No analytics, no crash upload, no account of the app\'s '
+              'own. Nothing to turn off.',
           control: DharaBadge('ALWAYS OFF', style: DharaBadgeStyle.good),
         ),
         _SetRow(
           label: 'Network',
-          hint: updates == null
-              ? 'Only the enabled servers, TMDB and AniList are contacted, '
-                    'and only over http and https.'
-              : 'Only the enabled servers, TMDB, AniList and the one '
-                    'address this copy asks for updates are contacted, and '
-                    'only over http and https.',
+          hint:
+              (updates == null
+                  ? 'Only the enabled servers, TMDB and AniList are '
+                        'contacted, and only over http and https.'
+                  : 'Only the enabled servers, TMDB, AniList and the one '
+                        'address this copy asks for updates are contacted, '
+                        'and only over http and https.') +
+              (google == null
+                  ? ''
+                  : ' Google too, but only if you sign in to it for the '
+                        'sync through your Drive.'),
           control: const DharaBadge('RESTRICTED', style: DharaBadgeStyle.good),
         ),
         if (updates == null)

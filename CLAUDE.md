@@ -225,7 +225,8 @@ Each phase is split into small increments, each with its own commit message (sec
 **Privacy**
 
 - No telemetry, analytics or crash upload. Logs stay local, rotate, and contain no secrets.
-- If the user names a sync folder, the app writes My List, the watch history and playback positions to one file of its own there and reads the files its other copies wrote there. It contacts nobody for this, and writes that file nowhere else.
+- If the user names a sync folder, the app writes My List, the watch history and playback positions to one file of its own there and reads the files its other copies wrote there. It contacts nobody for this.
+- If the user signs in to Google, the app writes that same file to its own hidden folder in the user's Google Drive and reads the files its other copies wrote there. For this it contacts Google and nobody else, and Google learns what such a file holds. The file is written nowhere else: only into the sync folder, into that Drive folder, or both, as the user chose.
 
 **Least privilege**
 

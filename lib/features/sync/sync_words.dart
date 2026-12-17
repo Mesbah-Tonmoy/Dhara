@@ -1,3 +1,4 @@
+import 'package:dhara/features/google/google_auth.dart';
 import 'package:dhara/features/sync/sync_controller.dart';
 
 /// What Settings says about syncing, in a few sentences.
@@ -31,7 +32,117 @@ String syncStatus({
           'again in a few minutes.';
     case null:
   }
-  final said = StringBuffer('$folder. ');
+  return _lastSync(
+    StringBuffer('$folder. '),
+    syncedAt: syncedAt,
+    now: now,
+    otherCopies: otherCopies,
+    waiting: waiting,
+    refused: refused,
+  );
+}
+
+/// What Settings says about syncing through Google Drive, in a few
+/// sentences. [on] says that Drive is synced through, [signedIn] that
+/// there is a sign-in to do it with; [unheard] that the user signed out
+/// here and Google could not be told.
+String driveStatus({
+  required bool signedIn,
+  required bool on,
+  required bool syncing,
+  required GoogleFailure? problem,
+  required DateTime? syncedAt,
+  required DateTime now,
+  bool unheard = false,
+  int otherCopies = 0,
+  int waiting = 0,
+  int refused = 0,
+}) {
+  if (!signedIn && on) {
+    return 'The sign-in to Google is over: it was not used for a long '
+        'time, or Dhara was taken off in your Google account. Nothing was '
+        'lost. Sign in again and it goes on syncing through your Drive.';
+  }
+  if (!signedIn) {
+    const off =
+        'Off. Sign in to Google, and My List and the watch history are '
+        'the same on all your PCs through your Google Drive, with no '
+        'other program. What you watched then lies in a hidden folder of '
+        'your Drive that only Dhara reads; Google keeps it.';
+    return unheard
+        ? 'Signed out on this PC. Google could not be told: Dhara is '
+              'still listed in your Google account, under the apps that '
+              'have access, where you can take it off. $off'
+        : off;
+  }
+  if (!on) return 'Signed in to Google, but not syncing through Drive.';
+  if (syncing) return 'Syncing with your Google Drive …';
+  switch (problem) {
+    case GoogleFailure.unreachable:
+      return 'Google Drive could not be reached. Nothing was lost; Dhara '
+          'tries again in a few minutes.';
+    case GoogleFailure.appRefused:
+      return 'Google refuses the client Dhara signs in as. Is the Google '
+          'Drive API switched on in your Google Cloud project?';
+    case GoogleFailure.driveFull:
+      return 'Your Google Drive is full, so Dhara could not write its '
+          'file there. What your other PCs wrote was read all the same.';
+    case GoogleFailure.tooLarge:
+      return 'What Dhara has to write has grown too large for Drive. '
+          'What your other PCs wrote was read all the same.';
+    case GoogleFailure.notKept:
+      return 'The secure storage of this PC could not be read, so Dhara '
+          'could not sync through Drive. It tries again in a few minutes.';
+    case GoogleFailure.signInEnded:
+    case GoogleFailure.denied:
+    case GoogleFailure.codeExpired:
+    case GoogleFailure.unexpected:
+      return 'Google Drive gave an answer Dhara does not understand. It '
+          'tries again in a few minutes.';
+    case null:
+  }
+  return _lastSync(
+    StringBuffer('Signed in to Google. '),
+    syncedAt: syncedAt,
+    now: now,
+    otherCopies: otherCopies,
+    waiting: waiting,
+    refused: refused,
+  );
+}
+
+/// What a try to sign in to Google that did not go through is called.
+String signInFailure(GoogleFailure failure) => switch (failure) {
+  GoogleFailure.unreachable =>
+    'Google could not be reached. Check the connection and try again.',
+  GoogleFailure.appRefused =>
+    'Google does not accept this client. Check the client ID and the '
+        'client secret, and that the client is of the type “TVs and '
+        'Limited Input devices”.',
+  GoogleFailure.denied =>
+    'You said no on Google\'s page, so nobody was signed in.',
+  GoogleFailure.codeExpired =>
+    'The code ran out before it was used. Get a new one.',
+  GoogleFailure.notKept =>
+    'The secure storage of this PC could not be read or written, so the '
+        'sign-in was not kept.',
+  GoogleFailure.signInEnded ||
+  GoogleFailure.driveFull ||
+  GoogleFailure.tooLarge ||
+  GoogleFailure.unexpected =>
+    'Google gave an answer Dhara does not understand. Try again.',
+};
+
+/// Adds to [said] when the last sync was, with how many other copies, and
+/// what it left open.
+String _lastSync(
+  StringBuffer said, {
+  required DateTime? syncedAt,
+  required DateTime now,
+  required int otherCopies,
+  required int waiting,
+  required int refused,
+}) {
   if (syncedAt == null) {
     said.write('Not synced yet.');
   } else {
