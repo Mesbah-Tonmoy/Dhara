@@ -1909,9 +1909,10 @@ crosses to the other.
 Being built since 2026-12-18, so that the sync also works without a
 program that carries a folder ([ROADMAP.md](ROADMAP.md), point 9): the
 app is to keep its sync file in its own hidden folder in the user's
-Google Drive. **So far the sign-in exists, and what lists, reads and
-writes the files on Drive, and nothing in the app calls either**: no
-button, no sync with Drive, and Google is never contacted.
+Google Drive. **So far the sign-in exists, what lists, reads and writes
+the files on Drive, and a `SyncController` that can sync with Drive; but
+nothing in the app signs in or switches it on**: no button, and Google is
+never contacted.
 
 The sign-in is Google's flow for devices, the only one that needs neither
 a page inside the app nor a port on this PC. `GoogleAuth`
@@ -2001,6 +2002,39 @@ documented), reading byte for byte, a file that is gone or too long,
 writing a new file and new bytes, a file that went missing in between,
 names that are refused, the token and its renewal, every refusal, and
 that no request removes anything. **Not tried:** Drive itself.
+
+### Syncing with Drive
+
+`SyncController` syncs with two places, or one of them: the folder, as
+before, and the app's folder on Drive, if it was handed a `GoogleDrive`
+(`drive`) and Drive is switched on (`setDrive`, kept as the setting
+`sync.drive`; the sign-in itself is in the secure storage, not there).
+The app hands it none yet and nothing switches it on.
+
+A sync reads each place; one that cannot be read is left out and the
+other goes on. What the other copies wrote in both is merged in one go (a
+copy that wrote to both is merged twice, which changes nothing, and is
+counted once), and this copy's file is written to each place where the
+one lying there says something else. On Drive a file that has the id and
+the time it had when it was last read is not fetched again: a sync in
+which nothing changed is one request, the listing.
+
+What went wrong is said for each place: `problem` for the folder and the
+library, `driveProblem` (a `GoogleFailure`) for Drive. A sign-in that is
+over is `signInEnded`, and nobody to ask Google as (no `drive`) is
+`appRefused`. The time of the last sync is set when one place at least
+went through. Switching a place off leaves this copy's file there, and
+what was said of the last sync as long as the other place is on. Handing
+the controller another `GoogleDrive` (another sign-in) forgets what was
+read from the old one.
+
+Tested (`test/features/sync/sync_drive_test.dart`) with two and three
+libraries over one stand-in Drive: what one PC knows reaches the other
+and comes back no second time, removals, an address of no source, files
+that are not taken, a sign-in that is over, a Drive that does not answer
+or is full, a folder and Drive at once (a PC of the one hears of a PC of
+the other through a third that has both), switching off, and another
+Drive.
 
 ## Downloads
 

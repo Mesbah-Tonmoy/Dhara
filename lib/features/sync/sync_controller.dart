@@ -6,6 +6,8 @@ import 'dart:typed_data';
 import 'package:dhara/core/db/library_db.dart';
 import 'package:dhara/core/db/library_isolate.dart';
 import 'package:dhara/core/settings/key_value_store.dart';
+import 'package:dhara/features/google/google_auth.dart';
+import 'package:dhara/features/google/google_drive.dart';
 import 'package:dhara/features/sources/source_store.dart';
 import 'package:dhara/features/sync/sync_file.dart';
 import 'package:dhara/features/sync/sync_store.dart';
@@ -27,29 +29,34 @@ enum SyncProblem {
 }
 
 /// Keeps My List and the watch history the same on the user's PCs, through
-/// a folder the user names: one that a program of theirs (OneDrive, Google
-/// Drive for desktop, another) keeps the same on those PCs.
+/// one of two places, or both: a folder the user names, one that a program
+/// of theirs (OneDrive, Google Drive for desktop, another) keeps the same
+/// on those PCs; and the app's own hidden folder in the user's Google
+/// Drive, once they signed in to it ([drive], [setDrive]).
 ///
-/// A sync reads the files other copies of the app wrote into the folder,
+/// A sync reads the files other copies of the app wrote into a place,
 /// merges them into the library (`SyncStore`), and writes this copy's own
 /// file there, if what it says has changed. It is done when the app has
 /// started, every few minutes after that, a little while after something
-/// changed here ([soon]), when the folder is named, and when the user
-/// asks. The app contacts nobody for it: it reads and writes
-/// files in that one folder, and only files of the name a copy gives its
-/// own (`dhara-sync-<device>.json.gz`). Without a folder nothing is
-/// written anywhere.
+/// changed here ([soon]), when a place is named, and when the user asks.
+/// For the folder the app contacts nobody: it reads and writes files in
+/// that one folder. For Drive it asks Google, through [GoogleDrive] and
+/// nothing else. In either place only files of the name a copy gives its
+/// own (`dhara-sync-<device>.json.gz`) are read and written. Without a
+/// place nothing is written anywhere.
 class SyncController extends ChangeNotifier {
   SyncController({
     required LibraryWorker library,
     required KeyValueStore settings,
     required SourceStore sources,
+    GoogleDrive? drive,
     Future<void> Function()? onMerged,
     Future<String?> Function()? pickFolder,
     DateTime Function() clock = DateTime.now,
   }) : _library = library,
        _settings = settings,
        _sources = sources,
+       _drive = drive,
        _onMerged = onMerged,
        _pickFolder = pickFolder ?? getDirectoryPath,
        _clock = clock;
@@ -57,12 +64,22 @@ class SyncController extends ChangeNotifier {
   /// Where the sync folder is kept: a setting of this PC.
   static const folderKey = 'sync.folder';
 
+  /// Where it is kept that the user syncs through Drive (1): a setting of
+  /// this PC. The sign-in itself is not here but in the secure storage.
+  static const driveKey = 'sync.drive';
+
   /// Where the time of the last sync that went through is kept.
   static const syncedAtKey = 'sync.syncedAt';
 
   final LibraryWorker _library;
   final KeyValueStore _settings;
   final SourceStore _sources;
+  GoogleDrive? _drive;
+
+  /// The sync files on Drive as they were when last read, by name: one
+  /// that has not changed since is not fetched again.
+  final _onDrive = <String, _DriveCopy>{};
+  GoogleFailure? _driveProblem;
 
   /// Called after a merge changed the library, to read again what the
   /// app keeps in memory of it.
@@ -87,33 +104,58 @@ class SyncController extends ChangeNotifier {
     _ => null,
   };
 
+  /// The app's folder on the user's Drive, as whoever signed in gives it;
+  /// `null` if there is nobody to ask Google as. Another one is another
+  /// Drive: what was read from the old one is forgotten.
+  GoogleDrive? get drive => _drive;
+  set drive(GoogleDrive? value) {
+    if (identical(value, _drive)) return;
+    _drive = value;
+    _onDrive.clear();
+    _driveProblem = null;
+    _notify();
+  }
+
+  /// Whether the user syncs through Drive.
+  bool get driveOn => _settings.getInt(driveKey) == 1;
+
   /// A sync is under way.
   bool get isSyncing => _syncing != null;
 
-  /// Why the last sync of this run did not go through; `null` if it did,
-  /// or if there was none.
+  /// Why the last sync of this run did not go through, with the folder
+  /// or in the library; `null` if it did, or if there was none.
   SyncProblem? get problem => _problem;
 
-  /// When a sync last went through; `null` if never.
+  /// Why the last sync of this run did not go through with Drive; `null`
+  /// if it did, if there was none, or if Drive is not synced with.
+  /// [GoogleFailure.signInEnded] says that the user has to sign in again,
+  /// [GoogleFailure.appRefused] also that there is nobody to ask Google
+  /// as ([drive] is `null`).
+  GoogleFailure? get driveProblem => _driveProblem;
+
+  /// When a sync last went through, with one place at least; `null` if
+  /// never.
   DateTime? get syncedAt => switch (_settings.getInt(syncedAtKey)) {
     final int at => DateTime.fromMillisecondsSinceEpoch(at),
     null => null,
   };
 
-  /// How many other copies of the app had a file in the folder at the
-  /// last sync.
+  /// How many other copies of the app had a file in the places synced
+  /// with at the last sync. A copy that wrote to both is one.
   int get otherCopies => _otherCopies;
 
   /// How many titles other copies have on their list that this library
   /// does not have (yet).
   int get waiting => _waiting;
 
-  /// How many files in the folder looked like a copy's file but were not
-  /// taken: damaged, too large, or still being brought over.
+  /// How many files there looked like a copy's file but were not taken:
+  /// damaged, too large, or still being brought over.
   int get refused => _refused;
 
+  bool get _hasPlace => folder != null || driveOn;
+
   /// Syncs once the app has settled, and every [every] after that, for as
-  /// long as it runs. Without a folder those do nothing.
+  /// long as it runs. Without a place those do nothing.
   void start({
     Duration first = const Duration(seconds: 10),
     Duration every = const Duration(minutes: 5),
@@ -128,7 +170,7 @@ class SyncController extends ChangeNotifier {
   /// while one is waiting change nothing, so that a row of changes makes
   /// one sync; nor do the changes a merge itself makes count.
   void soon({Duration after = const Duration(seconds: 20)}) {
-    if (_disposed || _applying || _soon != null || folder == null) return;
+    if (_disposed || _applying || _soon != null || !_hasPlace) return;
     _soon = Timer(after, () {
       _soon = null;
       unawaited(syncNow());
@@ -155,12 +197,8 @@ class SyncController extends ChangeNotifier {
   Future<void> setFolder(String? path) async {
     if (path == null) {
       await _settings.remove(folderKey);
-      await _settings.remove(syncedAtKey);
       _problem = null;
-      _otherCopies = 0;
-      _waiting = 0;
-      _refused = 0;
-      _notify();
+      await _placeGone();
       return;
     }
     await _settings.setString(folderKey, path);
@@ -168,11 +206,40 @@ class SyncController extends ChangeNotifier {
     await syncNow();
   }
 
-  /// Syncs now, if a folder is named. Never throws.
+  /// Switches syncing through Drive on, and syncs with it; or off. It is
+  /// switched on once the user has signed in, and off when they sign out.
+  /// The file this copy wrote stays where it is: what it says still holds
+  /// for the other copies.
+  Future<void> setDrive(bool on) async {
+    if (!on) {
+      await _settings.remove(driveKey);
+      _driveProblem = null;
+      _onDrive.clear();
+      await _placeGone();
+      return;
+    }
+    await _settings.setInt(driveKey, 1);
+    _notify();
+    await syncNow();
+  }
+
+  /// A place is no longer synced with: what was said of the last sync is
+  /// forgotten, unless the other place is still there to say it of.
+  Future<void> _placeGone() async {
+    if (!_hasPlace) {
+      await _settings.remove(syncedAtKey);
+      _otherCopies = 0;
+      _waiting = 0;
+      _refused = 0;
+    }
+    _notify();
+  }
+
+  /// Syncs now, if there is a place to sync with. Never throws.
   Future<void> syncNow() {
     final running = _syncing;
     if (running != null) return running;
-    if (folder == null) return Future.value();
+    if (!_hasPlace) return Future.value();
     final syncing = _sync();
     _syncing = syncing;
     _notify();
@@ -191,12 +258,9 @@ class SyncController extends ChangeNotifier {
   Future<void> _sync() async {
     try {
       final path = folder;
-      if (path == null) return;
-      final directory = Directory(path);
-      if (!await directory.exists()) {
-        _problem = SyncProblem.folderMissing;
-        return;
-      }
+      final syncsDrive = driveOn;
+      final drive = _drive;
+      if (path == null && !syncsDrive) return;
       final servers = {
         for (final source in _sources.sources)
           for (final url in source.baseUrls) syncServerOf(url),
@@ -204,55 +268,43 @@ class SyncController extends ChangeNotifier {
       final device = await _library.run(_deviceOf, null);
       final ownName = syncFileName(device);
 
-      // The files of the other copies, and this copy's own as it lies
-      // there. Only regular files of the name a copy gives its file are
-      // looked at, and none that is larger than such a file may be.
-      final others = <(String, Uint8List)>[];
-      Uint8List? own;
-      var refused = 0;
-      await for (final entry in directory.list(followLinks: false)) {
-        if (entry is! File) continue;
-        final name = entry.path.split(Platform.pathSeparator).last;
-        final copy = syncDeviceOf(name);
-        if (copy == null) continue;
-        final Uint8List bytes;
+      // What lies in each place: the files of the other copies, and this
+      // copy's own as it lies there. A place that cannot be read is left
+      // out of this sync; the other one goes on.
+      _Found? inFolder;
+      SyncProblem? folderProblem;
+      if (path != null) {
         try {
-          if (await entry.length() > maxSyncFileBytes) {
-            if (copy != device) refused++;
-            continue;
-          }
-          bytes = await entry.readAsBytes();
+          inFolder = await _readFolder(path, device, ownName);
+          if (inFolder == null) folderProblem = SyncProblem.folderMissing;
         } on FileSystemException {
-          // Held by the program that brings it over: next time.
-          if (copy != device) refused++;
-          continue;
-        }
-        if (name == ownName) {
-          own = bytes;
-        } else {
-          others.add((copy, bytes));
+          folderProblem = SyncProblem.notWritten;
         }
       }
+      _Found? onDrive;
+      GoogleFailure? driveProblem;
+      if (syncsDrive) {
+        if (drive == null) {
+          driveProblem = GoogleFailure.appRefused;
+        } else {
+          try {
+            onDrive = await _readDrive(drive, device, ownName);
+          } on GoogleException catch (error) {
+            driveProblem = error.failure;
+          }
+        }
+      }
+      _problem = folderProblem;
+      _driveProblem = syncsDrive ? driveProblem : null;
+      if (inFolder == null && onDrive == null) return;
 
       // The time is this controller's: the work in the library has no
       // clock of its own to go by.
       final now = _clock().millisecondsSinceEpoch;
+      // A copy that wrote to both places is merged twice, which changes
+      // nothing: of two states the later one holds.
+      final others = [...?inFolder?.others, ...?onDrive?.others];
       final merged = await _library.run(_merge, (others, servers, now));
-      final written = await _library.run(_export, (device, servers, own, now));
-      if (written != null) {
-        // Under another name until it is whole, so that no copy and no
-        // program reads half a file under the real one.
-        final separator = Platform.pathSeparator;
-        final part = File('$path$separator$ownName.tmp');
-        await part.writeAsBytes(written, flush: true);
-        await part.rename('$path$separator$ownName');
-      }
-
-      _problem = null;
-      _otherCopies = others.length - merged.refused;
-      _waiting = merged.merged.waiting;
-      _refused = refused + merged.refused;
-      await _settings.setInt(syncedAtKey, _clock().millisecondsSinceEpoch);
       if (merged.merged.changedAnything && !_disposed) {
         // What the app reads again now changes its lists, which is no
         // reason to sync once more.
@@ -263,14 +315,142 @@ class SyncController extends ChangeNotifier {
           _applying = false;
         }
       }
-    } on FileSystemException {
-      _problem = SyncProblem.notWritten;
+
+      var wentThrough = false;
+      if (path != null && inFolder != null) {
+        final written = await _library.run(_export, (
+          device,
+          servers,
+          inFolder.own,
+          now,
+        ));
+        try {
+          if (written != null) {
+            // Under another name until it is whole, so that no copy and no
+            // program reads half a file under the real one.
+            final separator = Platform.pathSeparator;
+            final part = File('$path$separator$ownName.tmp');
+            await part.writeAsBytes(written, flush: true);
+            await part.rename('$path$separator$ownName');
+          }
+          wentThrough = true;
+        } on FileSystemException {
+          _problem = SyncProblem.notWritten;
+        }
+      }
+      if (drive != null && onDrive != null) {
+        final written = await _library.run(_export, (
+          device,
+          servers,
+          onDrive.own,
+          now,
+        ));
+        try {
+          if (written != null) {
+            await drive.write(ownName, written, replacing: onDrive.ownFile);
+          }
+          wentThrough = true;
+        } on GoogleException catch (error) {
+          _driveProblem = error.failure;
+        }
+      }
+
+      _otherCopies = merged.copies.length;
+      _waiting = merged.merged.waiting;
+      _refused =
+          (inFolder?.refused ?? 0) + (onDrive?.refused ?? 0) + merged.refused;
+      if (wentThrough) {
+        await _settings.setInt(syncedAtKey, _clock().millisecondsSinceEpoch);
+      }
     } on LibraryWorkException {
       _problem = SyncProblem.libraryFailed;
     } finally {
       _syncing = null;
       _notify();
     }
+  }
+
+  /// What lies in the sync folder [path]; `null` if the folder is not
+  /// there. Only regular files of the name a copy gives its file are
+  /// looked at, and none that is larger than such a file may be.
+  Future<_Found?> _readFolder(
+    String path,
+    String device,
+    String ownName,
+  ) async {
+    final directory = Directory(path);
+    if (!await directory.exists()) return null;
+    final others = <(String, Uint8List)>[];
+    Uint8List? own;
+    var refused = 0;
+    await for (final entry in directory.list(followLinks: false)) {
+      if (entry is! File) continue;
+      final name = entry.path.split(Platform.pathSeparator).last;
+      final copy = syncDeviceOf(name);
+      if (copy == null) continue;
+      final Uint8List bytes;
+      try {
+        if (await entry.length() > maxSyncFileBytes) {
+          if (copy != device) refused++;
+          continue;
+        }
+        bytes = await entry.readAsBytes();
+      } on FileSystemException {
+        // Held by the program that brings it over: next time.
+        if (copy != device) refused++;
+        continue;
+      }
+      if (name == ownName) {
+        own = bytes;
+      } else {
+        others.add((copy, bytes));
+      }
+    }
+    return (others: others, own: own, ownFile: null, refused: refused);
+  }
+
+  /// What lies in the app's folder on [drive]. The listing holds sync
+  /// files only; one that is as it was when last read is not fetched
+  /// again, and none is taken that is larger than such a file may be.
+  Future<_Found> _readDrive(
+    GoogleDrive drive,
+    String device,
+    String ownName,
+  ) async {
+    final others = <(String, Uint8List)>[];
+    final read = <String, _DriveCopy>{};
+    Uint8List? own;
+    DriveFile? ownFile;
+    var refused = 0;
+    for (final file in await drive.list()) {
+      final copy = syncDeviceOf(file.name);
+      if (copy == null) continue;
+      if (file.name == ownName) ownFile = file;
+      final known = _onDrive[file.name];
+      final bytes =
+          known != null &&
+              known.id == file.id &&
+              known.modified == file.modified
+          ? known.bytes
+          : await drive.read(file, maxBytes: maxSyncFileBytes);
+      if (bytes == null) {
+        if (copy != device) refused++;
+        continue;
+      }
+      read[file.name] = (id: file.id, modified: file.modified, bytes: bytes);
+      if (file.name == ownName) {
+        own = bytes;
+      } else {
+        others.add((copy, bytes));
+      }
+    }
+    // Only if the user did not sign out, or in elsewhere, meanwhile.
+    if (identical(drive, _drive)) {
+      _onDrive
+        ..clear()
+        ..addAll(read);
+    }
+    return (others: others, own: own, ownFile: ownFile, refused: refused);
   }
 
   void _notify() {
@@ -299,9 +479,23 @@ String _deviceOf(LibraryDb db, Object? _) => db.transaction(() {
   return 'dhara-${number.toRadixString(16).padLeft(16, '0')}';
 });
 
-/// What merging the other copies' files did, and how many of the files
-/// were not taken.
-typedef _Merged = ({SyncMerged merged, int refused});
+/// What lies in a place: the files of the other copies (the copy a
+/// file's name says, and its bytes), this copy's own, and how many files
+/// could not be read. On Drive also which file there is this copy's own,
+/// to write over.
+typedef _Found = ({
+  List<(String, Uint8List)> others,
+  Uint8List? own,
+  DriveFile? ownFile,
+  int refused,
+});
+
+/// A file on Drive as it was when it was read.
+typedef _DriveCopy = ({String id, DateTime modified, Uint8List bytes});
+
+/// What merging the other copies' files did, which copies they were of,
+/// and how many of the files were not taken.
+typedef _Merged = ({SyncMerged merged, Set<String> copies, int refused});
 
 /// Reads the files of other copies (the copy its name says, and its
 /// bytes) as untrusted input, and merges what they say into the library.
@@ -324,7 +518,11 @@ _Merged _merge(
       files.add(file);
     }
   }
-  return (merged: _storeAt(db, now).merge(files), refused: refused);
+  return (
+    merged: _storeAt(db, now).merge(files),
+    copies: {for (final file in files) file.device},
+    refused: refused,
+  );
 }
 
 /// This copy's file as it should be written now; `null` if the one that

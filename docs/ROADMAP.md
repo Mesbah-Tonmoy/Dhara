@@ -668,6 +668,12 @@ Done:
   test holds it to its host, its four requests and the folder. Nothing in
   the app calls it yet. **Open until a real account is tried:** whether
   Drive sends a download on to another host, which the app would refuse.
+- **(5), 2026-12-18.** `SyncController` syncs with the app's folder on
+  Drive as it does with the sync folder, with either or with both; each
+  place has its own problem to say, and one that fails does not stop the
+  other. A file on Drive that has not changed is not fetched again. The
+  app hands the controller no Drive yet and nothing switches it on: that,
+  and the brief's line for Privacy, come with (6).
 
 ## Later on 2026-11-21
 

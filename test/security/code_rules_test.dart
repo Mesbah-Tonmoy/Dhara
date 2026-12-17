@@ -231,6 +231,25 @@ void main() {
       expect(drive, contains(r"RegExp(r'^[A-Za-z0-9_-]{1,128}$')"));
       expect(drive, contains('!_id.hasMatch(id)'));
 
+      // Whoever syncs asks it for those three things, and switches Drive
+      // on and off in one setting, which holds no secret.
+      const controllerFile = 'lib/features/sync/sync_controller.dart';
+      expect(
+        {
+          for (final hit in _hits(lib, RegExp(r'\bdrive\.(\w+)\(')))
+            '${hit.file}: ${hit.match[1]}',
+        },
+        {
+          '$controllerFile: list',
+          '$controllerFile: read',
+          '$controllerFile: write',
+        },
+      );
+      expect(
+        _hits(lib, RegExp(r'\bdriveKey\b')).map((hit) => hit.file).toSet(),
+        {controllerFile},
+      );
+
       // Nothing is removed there, and nothing is shared or moved.
       expect(
         _hits(
