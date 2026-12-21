@@ -163,6 +163,25 @@ is meant to be: in `dist\`, in the staged folder and the installer.
 Without `-TmdbKeyFile` the build has no key of its own, and the script
 says so.
 
+`-GoogleClientFile <file>` builds a Google client into the production
+build, so that whoever installs it signs in to their own Google account
+for the sync through Drive without a Google Cloud project of their own
+(see "Signing in to Google" below). The file is the one Google Cloud
+gives for the OAuth client ("Download JSON"), or two lines, the client ID
+and then the client secret. It is handled as the TMDB key is: it must lie
+outside the repository, its shape is checked (an ID that ends in
+`apps.googleusercontent.com`, a secret of letters, digits, "-" and "_"),
+neither part is printed, both go to the build in the temp file, and what
+the build left of them is removed afterwards. Without it the build cannot
+sign in to Google, shows nothing of it, and the script says so. A
+development build is never given one. **Not run with `-GoogleClientFile`
+yet** (a build with it removes `build\windows`, and the user's
+development app was running from there); what reads the file was tried
+alone on 2026-12-22 with made-up clients: Google's JSON, the two parts
+without the name around them, and two lines were taken, and swapped
+lines, one line, three lines, broken JSON, a missing secret and a secret
+with a blank or a quote in it were refused.
+
 Tried on 2026-11-24, each time as a test copy (`-TestDataDir`), whose
 staged program was then started off-screen on its empty data folder:
 
@@ -1908,10 +1927,11 @@ crosses to the other.
 
 Being built since 2026-12-18, so that the sync also works without a
 program that carries a folder ([ROADMAP.md](ROADMAP.md), point 9): the
-app is to keep its sync file in a folder of its own in the user's Google
-Drive. **So far a development build can sign in, in Settings, as a
-client the user types there; a production build cannot yet** (it has no
-client, and shows nothing of it). Without a sign-in Google is never
+app keeps its sync file in a folder of its own in the user's Google
+Drive. A development build signs in, in Settings, as a client the user
+types there. A production build signs in as the client it was made with
+(`tool/package.ps1 -GoogleClientFile`); one made without a client cannot
+sign in, and shows nothing of it. Without a sign-in Google is never
 contacted.
 
 **What a real account has shown so far (2026-12-22):** the user's first
@@ -1921,9 +1941,11 @@ service answers it with `invalid_scope`, "Invalid device flow scope". So
 the app asks for `drive.file` instead: the files the app itself made,
 which lie in the user's Drive where the user sees them. The brief was
 changed for it with the user's word. With `drive.file` Google gave the
-user a code the same day. **Not tried with a real account yet:**
-everything after the code (agreeing on Google's page, the sign-in being
-kept, the folder and the file on Drive, a second PC, signing out).
+user a code the same day, in a development build; they typed it on
+Google's page, the app was signed in, and the folder "Dhara" was in
+their Drive. **Not tried with a real account yet:** the sign-in being
+kept over a restart, a second PC, signing out, and a production build
+made with a client.
 
 The sign-in is Google's flow for devices, the only one that needs neither
 a page inside the app nor a port on this PC. `GoogleAuth`
@@ -2062,9 +2084,12 @@ Drive.
 `GoogleAccountController` (`lib/features/google/google_account.dart`) is
 the user's Google account in this copy: the client the app signs in as,
 the sign-in, and what Settings shows of both. `main` makes one for a
-development build only, over the store the TMDB key is kept in (Windows
-Credential Manager; in memory on other systems and in a copy with a data
-folder of its own).
+development build, and for a production build that was given a client;
+a production build without one has none. Either keeps what it keeps in
+Windows Credential Manager (in memory on other systems and in a copy
+with a data folder of its own). That is not the store a production build
+has for its TMDB key, which only hands out the key the build was given
+and can keep nothing.
 
 - **The client** is the OAuth client of the user's own Google Cloud
   project (type "TVs and Limited Input devices"). Its id and its secret
@@ -2072,6 +2097,17 @@ folder of its own).
   blank, and kept in the secure storage as `google-client-id` and
   `google-client-secret`; they are not shown again and are in no setting.
   It cannot be changed or removed while signed in.
+- **The client of a production build** is given when it is built
+  (`DHARA_GOOGLE_CLIENT_ID` and `DHARA_GOOGLE_CLIENT_SECRET`, read in
+  `lib/main.dart` and nowhere else, and taken only if both have the
+  shape of one: `appOf`). The controller is handed it as `builtIn`: it
+  then reads no client from the storage, saves and removes none, and the
+  dialog has no fields for one and no "Remove client". The storage holds
+  the sign-in alone. The two are part of the program, as the TMDB key
+  is, so whoever has the installer can read them out. They say which app
+  asks, not who the user is: with them alone nobody reaches anybody's
+  Drive, since Google gives a token only after the user has agreed on
+  its page.
 - **Signing in** (`signIn`) asks Google for a code, shows it (`code`) and
   waits; when the user has agreed, the sign-in is kept, the
   `SyncController` gets a `GoogleDrive` that asks as them, and Drive is

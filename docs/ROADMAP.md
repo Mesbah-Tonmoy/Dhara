@@ -699,8 +699,22 @@ Done:
   user's other files. The brief's lines for Network and Privacy were
   changed with the user's word. In the Google Cloud project the scope
   under "Data Access" is `…/auth/drive.file` now. The user tried it the
-  same day: with `drive.file` Google gives a code. **Not tried yet:**
-  everything after the code.
+  same day: with `drive.file` Google gives a code, the development build
+  was signed in, and the folder "Dhara" was in their Drive.
+- **(6b), 2026-12-22.** A production build can sign in.
+  `tool/package.ps1 -GoogleClientFile <file>` gives it the client of the
+  Google Cloud project of whoever builds it, from a file outside the
+  repository (Google's "Download JSON", or the ID and the secret on two
+  lines), handled as the TMDB key is. The app signs in as that client
+  with nothing typed, and keeps the sign-in in Windows Credential
+  Manager. A production build made without a client shows nothing of
+  Google, as before. So the user's friends need no Google Cloud project:
+  they install the build and sign in to their own Google account. For
+  that the project has to be published ("In production") or name them as
+  test users. **Not tried yet:** the script with `-GoogleClientFile`, and
+  such a build with a real account; a restart, a second PC and signing
+  out. **Still to do, (7):** those, `docs/security-review.md`, the
+  READMEs and `docs/manual-test.bn.md`, and the version.
 
 ## Later on 2026-11-21
 

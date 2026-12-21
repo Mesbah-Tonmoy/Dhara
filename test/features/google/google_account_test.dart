@@ -102,10 +102,11 @@ void main() {
     });
   });
 
-  GoogleAccountController accountOver(SecretStore store) {
+  GoogleAccountController accountOver(SecretStore store, {GoogleApp? builtIn}) {
     final account = GoogleAccountController(
       secrets: store,
       sync: sync,
+      builtIn: builtIn,
       newAuth: (app) {
         apps.add(app);
         return GoogleAuth(
@@ -267,6 +268,92 @@ void main() {
       expect(await secrets.read(GoogleAccountController.appSecretName), isNull);
       await again.signIn();
       expect(google.asked, isEmpty);
+    });
+  });
+
+  group('a build that was given its client', () {
+    const given = GoogleApp(id: 'built-7.apps.example', secret: 'built-in-7');
+
+    test('signs in as that one with nothing typed, and keeps the sign-in '
+        'alone', () async {
+      final account = accountOver(secrets, builtIn: given);
+      expect(account.appIsBuiltIn, isTrue);
+      await account.load();
+
+      expect(account.hasApp, isTrue);
+      expect(account.isSignedIn, isFalse);
+      expect(apps.single.id, given.id);
+      expect(google.asked, isEmpty);
+
+      await signIn(account);
+
+      expect(await secrets.read(GoogleSignIn.tokenName), 'refresh-1');
+      expect(await secrets.read(GoogleAccountController.appIdName), isNull);
+      expect(await secrets.read(GoogleAccountController.appSecretName), isNull);
+      expect(sync.driveOn, isTrue);
+      expect(drive.files.values.single.parents, [drive.appFolder]);
+
+      // At the next start it is signed in still, as the same client.
+      final again = accountOver(secrets, builtIn: given);
+      await again.load();
+      expect(again.isSignedIn, isTrue);
+      expect(apps.last.id, given.id);
+      expect(apps.last.secret, given.secret);
+    });
+
+    test('takes no other client: none is saved, none removed, and one '
+        'that was typed on this PC before is not used', () async {
+      await secrets.write(GoogleAccountController.appIdName, _id);
+      await secrets.write(GoogleAccountController.appSecretName, _secret);
+      final account = accountOver(secrets, builtIn: given);
+      await account.load();
+
+      expect(apps.single.id, given.id);
+      expect(
+        await account.saveApp('other.apps.example', 'other-secret'),
+        GoogleAppProblem.storage,
+      );
+      expect(await account.removeApp(), GoogleAppProblem.storage);
+      expect(account.hasApp, isTrue);
+      expect(apps.single.id, given.id);
+      expect(await secrets.read(GoogleAccountController.appIdName), _id);
+      expect(
+        await secrets.read(GoogleAccountController.appSecretName),
+        _secret,
+      );
+    });
+
+    test('a secure storage that does not work is said, and nothing is '
+        'kept of a sign-in', () async {
+      final account = accountOver(_BrokenStore(), builtIn: given);
+      await account.load();
+
+      expect(account.unreadable, isTrue);
+      expect(account.isSignedIn, isFalse);
+      expect(account.hasApp, isTrue);
+    });
+
+    test('what a build was given is a client only if both parts can be '
+        'one\'s', () {
+      final app = GoogleAccountController.appOf(given.id, given.secret)!;
+      expect((app.id, app.secret), (given.id, given.secret));
+      for (final (id, secret) in [
+        ('', ''),
+        (given.id, ''),
+        ('', given.secret),
+        ('two words', given.secret),
+        (given.id, 'two words'),
+        (given.id, 'line\nbreak'),
+        ('i' * 257, given.secret),
+        (given.id, 's' * 257),
+        (given.id, 'sécret'),
+      ]) {
+        expect(
+          GoogleAccountController.appOf(id, secret),
+          isNull,
+          reason: '$id / $secret',
+        );
+      }
     });
   });
 

@@ -16,7 +16,9 @@ enum GoogleAppProblem { notAnId, notASecret, storage }
 ///
 /// The client is the OAuth client of the user's own Google Cloud project.
 /// Its id and its secret are typed in Settings and kept in the secure
-/// storage of the system, like the sign-in; neither is shown again.
+/// storage of the system, like the sign-in; neither is shown again. A
+/// production build is given them when it is built instead ([builtIn]):
+/// then nothing is typed, and the storage holds the sign-in alone.
 ///
 /// Signing in hands the [SyncController] the app's folder on the user's
 /// Drive and switches syncing through it on; signing out takes both away.
@@ -25,12 +27,14 @@ class GoogleAccountController extends ChangeNotifier {
   GoogleAccountController({
     required SecretStore secrets,
     required SyncController sync,
+    GoogleApp? builtIn,
     GoogleAuth Function(GoogleApp app)? newAuth,
     GoogleDrive Function(GoogleAccess access)? newDrive,
     DateTime Function() clock = DateTime.now,
     Future<void> Function(Duration)? wait,
   }) : _secrets = secrets,
        _sync = sync,
+       _builtIn = builtIn,
        _newAuth = newAuth ?? _auth,
        _newDrive = newDrive ?? _driveOf,
        _clock = clock,
@@ -45,12 +49,18 @@ class GoogleAccountController extends ChangeNotifier {
   /// Longer than any id or secret Google gives; what is longer is none.
   static const _maxLength = 256;
 
+  /// The client of [id] and [secret], if the two can be one's: what a
+  /// build was given is taken only then.
+  static GoogleApp? appOf(String id, String secret) =>
+      _isPart(id) && _isPart(secret) ? GoogleApp(id: id, secret: secret) : null;
+
   static GoogleAuth _auth(GoogleApp app) => GoogleAuth(app: app);
   static GoogleDrive _driveOf(GoogleAccess access) =>
       GoogleDrive(access: access);
 
   final SecretStore _secrets;
   final SyncController _sync;
+  final GoogleApp? _builtIn;
   final GoogleAuth Function(GoogleApp app) _newAuth;
   final GoogleDrive Function(GoogleAccess access) _newDrive;
   final DateTime Function() _clock;
@@ -80,8 +90,13 @@ class GoogleAccountController extends ChangeNotifier {
   /// The secure storage could not be read.
   bool get unreadable => _unreadable;
 
-  /// A client is saved: the user can sign in.
+  /// There is a client to sign in as: one is saved, or this build was
+  /// given one.
   bool get hasApp => _signIn != null;
+
+  /// The client is the one this build was given: none is typed, saved or
+  /// removed here.
+  bool get appIsBuiltIn => _builtIn != null;
 
   /// Whether what is kept is still there after the app was closed.
   bool get keptAfterRestart => _secrets.keepsSecrets;
@@ -108,11 +123,17 @@ class GoogleAccountController extends ChangeNotifier {
   /// gives the sync its Drive back. Never throws, and asks Google nothing.
   Future<void> load() async {
     try {
-      final id = await _secrets.read(appIdName);
-      final secret = await _secrets.read(appSecretName);
-      if (_disposed) return;
-      if (_isPart(id) && _isPart(secret)) {
-        _use(GoogleApp(id: id!, secret: secret!));
+      var app = _builtIn;
+      if (app == null) {
+        final id = await _secrets.read(appIdName);
+        final secret = await _secrets.read(appSecretName);
+        if (_disposed) return;
+        if (_isPart(id) && _isPart(secret)) {
+          app = GoogleApp(id: id!, secret: secret!);
+        }
+      }
+      if (app != null) {
+        _use(app);
         _signedIn = await _signIn!.isSignedIn();
       }
     } on SecretStoreException {
@@ -128,9 +149,10 @@ class GoogleAccountController extends ChangeNotifier {
 
   /// Saves the client the app signs in as: [id] and [secret] as the
   /// Google Cloud project shows them. Not while signed in, which was done
-  /// as the client that is saved. Returns what was wrong, if anything.
+  /// as the client that is saved, and not in a build that was given its
+  /// client. Returns what was wrong, if anything.
   Future<GoogleAppProblem?> saveApp(String id, String secret) async {
-    if (_signedIn) return GoogleAppProblem.storage;
+    if (_signedIn || appIsBuiltIn) return GoogleAppProblem.storage;
     id = id.trim();
     secret = secret.trim();
     if (!_isPart(id)) return GoogleAppProblem.notAnId;
@@ -150,9 +172,10 @@ class GoogleAccountController extends ChangeNotifier {
     return null;
   }
 
-  /// Removes the saved client. Not while signed in: sign out first.
+  /// Removes the saved client. Not while signed in: sign out first. The
+  /// client a build was given cannot be removed.
   Future<GoogleAppProblem?> removeApp() async {
-    if (_signedIn) return GoogleAppProblem.storage;
+    if (_signedIn || appIsBuiltIn) return GoogleAppProblem.storage;
     cancel();
     try {
       await _secrets.delete(appIdName);

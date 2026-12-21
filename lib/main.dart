@@ -196,11 +196,21 @@ Future<void> main() async {
   myList.addListener(sync.soon);
   history.addListener(sync.soon);
   // The sync can also go through the user's Google Drive, once they have
-  // signed in to it in Settings; until then Google is never contacted. So
-  // far a development build can: it signs in as the client the user typed
-  // there, which is kept in the secure storage like the sign-in.
-  final google = _devTools
-      ? GoogleAccountController(secrets: _secretStore(), sync: sync)
+  // signed in to it in Settings; until then Google is never contacted. A
+  // development build signs in as the client the user typed there, which
+  // is kept in the secure storage like the sign-in. A production build
+  // signs in as the client it was made with, and keeps the sign-in alone
+  // there; one made without a client cannot sign in, and shows nothing
+  // of it.
+  final builtInGoogle = _devTools
+      ? null
+      : GoogleAccountController.appOf(_builtInGoogleId, _builtInGoogleSecret);
+  final google = _devTools || builtInGoogle != null
+      ? GoogleAccountController(
+          secrets: _secretStore(),
+          sync: sync,
+          builtIn: builtInGoogle,
+        )
       : null;
   unawaited(google?.load());
   // What a media server wants to be asked with: one for playing and
@@ -469,6 +479,21 @@ const _snapshotUrl = String.fromEnvironment('DHARA_SNAPSHOT_URL');
 /// development build, which keeps the user's own key in the secure storage
 /// of the system.
 const _builtInTmdbKey = String.fromEnvironment('DHARA_TMDB_KEY');
+
+/// The Google client a production build signs in as, for the sync through
+/// Drive: the id and the secret of the OAuth client of the Google Cloud
+/// project of whoever made the build, given when building with
+/// `tool/package.ps1 -GoogleClientFile` from a file outside the repository
+/// (`DHARA_GOOGLE_CLIENT_ID`, `DHARA_GOOGLE_CLIENT_SECRET`). Like the TMDB
+/// key they are part of the program, so whoever has the program can read
+/// them out; they are never shown, logged or written anywhere by the app.
+/// They say which app asks, not who the user is: what the user's sign-in
+/// gave is kept in the secure storage of the system. Empty in a build
+/// made without them, and never used by a development build.
+const _builtInGoogleId = String.fromEnvironment('DHARA_GOOGLE_CLIENT_ID');
+const _builtInGoogleSecret = String.fromEnvironment(
+  'DHARA_GOOGLE_CLIENT_SECRET',
+);
 
 /// Where a production build asks whether a newer version exists: an https
 /// address, given when building with `tool/package.ps1 -UpdateUrl`

@@ -40,6 +40,16 @@
 # settings); it stays in dist\, in the folder and the installer made for
 # handing out.
 #
+# -GoogleClientFile <file> builds a Google client into the production build,
+# so that whoever installs it can sign in to their own Google account for
+# the sync through Drive without a Google Cloud project of their own. The
+# file is the one Google Cloud gives for the OAuth client of the type "TVs
+# and Limited Input devices" ("Download JSON"), or two lines, the client ID
+# and then the client secret; it must lie outside this repository. Neither
+# is ever printed. They become part of the program, like the TMDB key, and
+# what the build left of them on this PC is removed the same way. Without
+# it the build cannot sign in to Google and shows nothing of it.
+#
 # -UpdateUrl <address> and -UpdateKeyFile <file> go together and let the
 # production build ask, once a day, whether a newer version exists.
 # -UpdateUrl is where its update notice lies (the file tool/sign-update.ps1
@@ -64,6 +74,7 @@ param(
   [string]$SnapshotUrl,
   [string]$SnapshotFile,
   [string]$TmdbKeyFile,
+  [string]$GoogleClientFile,
   [string]$UpdateUrl,
   [string]$UpdateKeyFile,
   [string]$TestDataDir,
@@ -74,8 +85,9 @@ $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
 Set-Location $root
 
-# What a build keeps of the values it was given: a TMDB key would lie on in
-# these files until the next build. They are all made again by a build.
+# What a build keeps of the values it was given: a TMDB key or a Google
+# client would lie on in these files until the next build. They are all
+# made again by a build.
 $script:keyWasBuilt = $false
 function ForgetBuiltKey {
   if (-not $script:keyWasBuilt) { return }
@@ -140,6 +152,37 @@ if ($TmdbKeyFile) {
   $tmdbKeyKind = TmdbKeyKind $tmdbKey
   if (-not $tmdbKeyKind) { Fail 'the file does not hold a TMDB key (32 letters and digits) or a TMDB read access token, alone.' }
 }
+# The Google client of a production build: read from a file outside the
+# repository and never printed. The file Google Cloud gives holds the two
+# under one name ("installed"); two lines are the ID and then the secret.
+function GoogleClient([string]$text) {
+  $id = $null; $secret = $null
+  $text = $text.Trim()
+  if ($text.StartsWith('{')) {
+    try { $json = $text | ConvertFrom-Json } catch { return $null }
+    foreach ($holder in @($json) + @($json.PSObject.Properties | ForEach-Object { $_.Value })) {
+      if ($holder.client_id -is [string] -and $holder.client_secret -is [string]) {
+        $id = $holder.client_id; $secret = $holder.client_secret
+        break
+      }
+    }
+  } else {
+    $lines = @($text -split "`r?`n" | ForEach-Object { $_.Trim() } | Where-Object { $_ })
+    if ($lines.Count -ne 2) { return $null }
+    $id = $lines[0]; $secret = $lines[1]
+  }
+  if ($id -cnotmatch '^[0-9]+-[0-9a-z]+\.apps\.googleusercontent\.com$') { return $null }
+  if ($secret -cnotmatch '^[A-Za-z0-9_-]{8,256}$') { return $null }
+  return @{ Id = $id; Secret = $secret }
+}
+$googleClient = $null
+if ($GoogleClientFile) {
+  if ($Dev) { Fail '-GoogleClientFile is for the production build; a development build asks for the client in Settings.' }
+  if (-not (Test-Path $GoogleClientFile -PathType Leaf)) { Fail '-GoogleClientFile names no file.' }
+  if (IsInside $GoogleClientFile $root) { Fail 'the file with the Google client must lie outside this repository.' }
+  $googleClient = GoogleClient (Get-Content $GoogleClientFile -Raw)
+  if (-not $googleClient) { Fail 'the file does not hold a Google client: the JSON Google Cloud gives for an OAuth client, or two lines, the client ID (ending in apps.googleusercontent.com) and then the client secret.' }
+}
 # Where the build asks for updates, and the key it checks the answer with.
 $updateAddress = $null
 $updateKey = $null
@@ -202,6 +245,13 @@ if ($tmdbKey) {
 } elseif (-not $Dev) {
   Write-Host '  No -TmdbKeyFile: this build looks nothing up on TMDB unless a key is saved on the PC it runs on.' -ForegroundColor Yellow
 }
+if ($googleClient) {
+  $given.DHARA_GOOGLE_CLIENT_ID = $googleClient.Id
+  $given.DHARA_GOOGLE_CLIENT_SECRET = $googleClient.Secret
+  Write-Host '  Google client: built in (from a file outside the repository)'
+} elseif (-not $Dev) {
+  Write-Host '  No -GoogleClientFile: this build cannot sign in to Google, and syncs through a folder only.' -ForegroundColor Yellow
+}
 if ($updateAddress) {
   $given.DHARA_UPDATE_URL = $updateAddress
   $given.DHARA_UPDATE_KEY = $updateKey
@@ -217,7 +267,7 @@ if ($given.Count -gt 0) {
   $buildArgs += "--dart-define-from-file=$defines"
 }
 try {
-  if ($tmdbKey) { $script:keyWasBuilt = $true }
+  if ($tmdbKey -or $googleClient) { $script:keyWasBuilt = $true }
   & $Flutter @buildArgs
 } finally {
   if ($defines) { Remove-Item $defines -Force -ErrorAction SilentlyContinue }
@@ -270,7 +320,7 @@ if ($SnapshotFile) {
 # The staged folder has what it needs; nothing of the key stays in the
 # build's own files.
 ForgetBuiltKey
-$tmdbKey = $null; $given = $null
+$tmdbKey = $null; $googleClient = $null; $given = $null
 
 # --- Check the bundled libraries ----------------------------------------------
 # media_kit's build script checks its download (ANGLE) by MD5 only, and

@@ -117,8 +117,13 @@ class _Copy {
   }
 
   /// Starts the app and opens Settings; without [devTools] it is a
-  /// production build, which cannot sign in to Google.
-  Future<void> boot(WidgetTester tester, {bool devTools = true}) async {
+  /// production build, which can sign in to Google only if it was given
+  /// its client ([builtIn]).
+  Future<void> boot(
+    WidgetTester tester, {
+    bool devTools = true,
+    bool builtIn = false,
+  }) async {
     tester.view
       ..physicalSize = const Size(1280, 720)
       ..devicePixelRatio = 1;
@@ -135,6 +140,7 @@ class _Copy {
     google = GoogleAccountController(
       secrets: secrets,
       sync: sync,
+      builtIn: builtIn ? const GoogleApp(id: _id, secret: _secret) : null,
       newAuth: (app) => auth,
       newDrive: (access) => drive,
       wait: (time) => (waiting = Completer<void>()).future,
@@ -145,7 +151,7 @@ class _Copy {
       testApp(
         devTools: devTools,
         sync: sync,
-        google: devTools ? google : null,
+        google: devTools || builtIn ? google : null,
       ).app,
     );
     await tester.pumpAndSettle();
@@ -237,8 +243,41 @@ void main() {
     });
   });
 
-  testWidgets('a production build cannot sign in to Google yet, and says '
-      'nothing of it', (tester) async {
+  testWidgets('a production build that was given a client asks for none: '
+      'it gets a code at once, and has no client to remove', (tester) async {
+    final copy = _Copy();
+    await copy.boot(tester, devTools: false, builtIn: true);
+
+    expect(_hint(tester), contains('Off. Sign in to Google'));
+    expect(
+      find.textContaining(
+        'Google too, but only if you sign in',
+        skipOffstage: false,
+      ),
+      findsOneWidget,
+    );
+
+    await _tap(tester, _key('set-drive-sign-in'));
+    expect(find.byKey(const Key('drive-client-id')), findsNothing);
+    expect(find.byKey(const Key('drive-client-secret')), findsNothing);
+    expect(find.byKey(const Key('drive-client-remove')), findsNothing);
+    expect(find.textContaining(_id), findsNothing);
+    expect(find.textContaining(_secret), findsNothing);
+
+    await _tap(tester, find.byKey(const Key('drive-get-code')));
+    expect(find.byKey(const Key('drive-code')), findsOneWidget);
+    // Nothing of the client went into the storage, or into a setting.
+    expect(await copy.secrets.read(GoogleAccountController.appIdName), isNull);
+    expect(
+      await copy.secrets.read(GoogleAccountController.appSecretName),
+      isNull,
+    );
+    expect(copy.settings.values, isEmpty);
+    await _tap(tester, find.byKey(const Key('drive-cancel')));
+  });
+
+  testWidgets('a production build made without a client cannot sign in to '
+      'Google, and says nothing of it', (tester) async {
     final copy = _Copy();
     await copy.boot(tester, devTools: false);
 

@@ -987,8 +987,11 @@ void main() {
           '_secrets.delete(appSecretName)',
         ],
       );
-      // So far a development build alone can sign in, and it keeps all
-      // of that where it keeps the TMDB key.
+      // It is made in one place. A development build signs in as the
+      // client typed in Settings; a production build only as the client
+      // it was made with, which is read in one place and handed to
+      // nothing else, and one made without a client has no sign-in at
+      // all. Both keep what they keep in the secure storage.
       expect(
         {
           for (final hit in _hits(lib, RegExp(r'\bGoogleAccountController\(')))
@@ -1000,11 +1003,41 @@ void main() {
       expect(
         main,
         contains(
-          'final google = _devTools\n'
-          '      ? GoogleAccountController('
-          'secrets: _secretStore(), sync: sync)\n'
+          'final builtInGoogle = _devTools\n'
+          '      ? null\n'
+          '      : GoogleAccountController.appOf('
+          '_builtInGoogleId, _builtInGoogleSecret);\n'
+          '  final google = _devTools || builtInGoogle != null\n'
+          '      ? GoogleAccountController(\n'
+          '          secrets: _secretStore(),\n'
+          '          sync: sync,\n'
+          '          builtIn: builtInGoogle,\n'
+          '        )\n'
           '      : null;',
         ),
+      );
+      expect(
+        _hits(
+          lib,
+          RegExp('DHARA_GOOGLE_CLIENT'),
+        ).map((hit) => hit.file).toSet(),
+        {'lib/main.dart'},
+      );
+      for (final name in const ['_builtInGoogleId', '_builtInGoogleSecret']) {
+        expect(
+          RegExp('\\b$name\\b').allMatches(main),
+          hasLength(2),
+          reason: 'its definition, and the client made of it',
+        );
+      }
+      // The client a build was given is never written to the storage:
+      // the six calls above are the only ones, and a build that has one
+      // reads none of them and refuses the other four.
+      expect(account, contains('var app = _builtIn;\n      if (app == null) {'));
+      expect(
+        'if (_signedIn || appIsBuiltIn) return GoogleAppProblem.storage;'
+            .allMatches(account),
+        hasLength(2),
       );
       // What is copied for the user to paste into their browser is the
       // address of Google's page and the code, and nothing else.
@@ -1052,6 +1085,12 @@ void main() {
       final keyGiven = RegExp(
         r'''(api_key|DHARA_TMDB_KEY)\s*[=:]\s*['"]?[0-9a-fA-F]{32}\b''',
       );
+      // A Google client: its secret as Google makes them, or an id of
+      // the length Google gives.
+      final googleClient = RegExp(
+        r'GOCSPX-[A-Za-z0-9_-]{20,}|'
+        r'\b[0-9]{9,}-[0-9a-z]{24,}\.apps\.googleusercontent\.com',
+      );
       expect(texts.length, greaterThan(100));
       for (final file in texts) {
         final String text;
@@ -1062,6 +1101,7 @@ void main() {
         }
         expect(token.hasMatch(text), isFalse, reason: file.path);
         expect(keyGiven.hasMatch(text), isFalse, reason: file.path);
+        expect(googleClient.hasMatch(text), isFalse, reason: file.path);
       }
     });
 
@@ -1090,6 +1130,21 @@ void main() {
       // It says what kind of key it has, never the key.
       expect(script, isNot(contains(r'Write-Host $tmdbKey')));
       expect(RegExp(r'Write-Host[^\n]*\$tmdbKey\b').hasMatch(script), isFalse);
+      // The same for the Google client a build is given.
+      expect(
+        script,
+        contains(
+          'the file with the Google client must lie outside this repository.',
+        ),
+      );
+      expect(
+        RegExp(r'Write-Host[^\n]*\$googleClient\b').hasMatch(script),
+        isFalse,
+      );
+      expect(
+        script,
+        contains(r'if ($tmdbKey -or $googleClient) { $script:keyWasBuilt = $true }'),
+      );
     });
   });
 

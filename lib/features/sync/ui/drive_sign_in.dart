@@ -17,7 +17,8 @@ import 'package:flutter/services.dart';
 /// opens no page, and no password is typed here. Until a client is saved
 /// it asks for that first: the id and the secret of the OAuth client of
 /// the user's own Google Cloud project, which go straight to the secure
-/// storage and are not shown again.
+/// storage and are not shown again. A build that was given its client
+/// asks for none and has none to remove.
 class DriveSignInCard extends StatefulWidget {
   const DriveSignInCard({super.key, required this.controller});
 
@@ -266,16 +267,17 @@ class _DriveSignInCardState extends State<DriveSignInCard> {
           label: google.isBusy ? 'Asking Google …' : 'Get a code',
           onPressed: google.isBusy ? null : () => unawaited(google.signIn()),
         ),
-        DharaButton(
-          key: const Key('drive-client-remove'),
-          small: true,
-          danger: true,
-          icon: DharaIcons.remove,
-          label: 'Remove client',
-          onPressed: google.isBusy || _saving
-              ? null
-              : () => unawaited(_remove()),
-        ),
+        if (!google.appIsBuiltIn)
+          DharaButton(
+            key: const Key('drive-client-remove'),
+            small: true,
+            danger: true,
+            icon: DharaIcons.remove,
+            label: 'Remove client',
+            onPressed: google.isBusy || _saving
+                ? null
+                : () => unawaited(_remove()),
+          ),
       ],
     ),
   ];
