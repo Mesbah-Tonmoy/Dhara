@@ -409,7 +409,7 @@ void main() {
   testWidgets('what stood in the way is said in the dialog', (tester) async {
     final copy = _Copy();
     await copy.keepClient();
-    copy.auth.refuses = GoogleFailure.appRefused;
+    copy.auth.refuses = GoogleFailure.clientUnknown;
     await copy.boot(tester);
     await _tap(tester, _key('set-drive-sign-in'));
 
@@ -417,7 +417,7 @@ void main() {
 
     expect(
       _text(tester, 'drive-failure'),
-      contains('Google does not accept this client'),
+      contains('Google knows no client of this client ID'),
     );
     expect(find.byKey(const Key('drive-code')), findsNothing);
 

@@ -2056,7 +2056,13 @@ folder of its own).
   `SyncController` gets a `GoogleDrive` that asks as them, and Drive is
   switched on, which syncs at once. `cancel`, closing the dialog and
   closing the app give the try up; a yes that comes after that is handed
-  back to Google.
+  back to Google. A client Google does not take is said as what it is,
+  since the user has to mend it: `clientUnknown` when the code is asked
+  for (only the id is sent then: it is wrong, or the client is of
+  another type), `secretRefused` when the code is asked about (the secret
+  goes along there), `scopeRefused` and `appRefused` for the rest. This
+  was added on 2026-12-22, after the user's first try with a real client
+  was answered "Google does not accept this client" and nothing more.
 - **At the next start** (`load`) a sign-in that is kept gives the sync
   its Drive back; Google is asked nothing until it syncs.
 - **A sign-in Google has ended** shows when a sync asks for a token: the

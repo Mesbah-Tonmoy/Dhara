@@ -84,6 +84,12 @@ String driveStatus({
     case GoogleFailure.appRefused:
       return 'Google refuses the client Dhara signs in as. Is the Google '
           'Drive API switched on in your Google Cloud project?';
+    case GoogleFailure.clientUnknown:
+    case GoogleFailure.secretRefused:
+    case GoogleFailure.scopeRefused:
+      return 'Google no longer accepts the client Dhara signs in as. Was '
+          'it removed from your Google Cloud project, or given a new '
+          'secret? Sign out, and sign in with the client as it is now.';
     case GoogleFailure.driveFull:
       return 'Your Google Drive is full, so Dhara could not write its '
           'file there. What your other PCs wrote was read all the same.';
@@ -115,10 +121,22 @@ String driveStatus({
 String signInFailure(GoogleFailure failure) => switch (failure) {
   GoogleFailure.unreachable =>
     'Google could not be reached. Check the connection and try again.',
+  GoogleFailure.clientUnknown =>
+    'Google knows no client of this client ID that may sign in with a '
+        'code. Either the ID is not the one your Google Cloud project '
+        'shows (the secret has not been looked at yet), or the client is '
+        'not of the type “TVs and Limited Input devices”. Remove the '
+        'client and type it again.',
+  GoogleFailure.secretRefused =>
+    'Google knows the client ID, but the client secret is not the one '
+        'that belongs to it. Remove the client and type it again.',
+  GoogleFailure.scopeRefused =>
+    'Google does not let this client ask for the app\'s own folder in '
+        'your Drive. Is the client of the type “TVs and Limited Input '
+        'devices”?',
   GoogleFailure.appRefused =>
-    'Google does not accept this client. Check the client ID and the '
-        'client secret, and that the client is of the type “TVs and '
-        'Limited Input devices”.',
+    'Google does not let this client sign in with a code. Is it of the '
+        'type “TVs and Limited Input devices”?',
   GoogleFailure.denied =>
     'You said no on Google\'s page, so nobody was signed in.',
   GoogleFailure.codeExpired =>

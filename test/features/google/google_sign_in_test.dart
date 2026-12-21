@@ -340,7 +340,7 @@ void main() {
       final signIn = await signedIn();
       for (final (answer, failure) in <((int, Object?), GoogleFailure)>[
         ((503, ''), GoogleFailure.unreachable),
-        ((401, {'error': 'invalid_client'}), GoogleFailure.appRefused),
+        ((401, {'error': 'invalid_client'}), GoogleFailure.secretRefused),
         ((200, 'not json'), GoogleFailure.unexpected),
       ]) {
         google.answer(StandInGoogle.tokenPath, [answer]);

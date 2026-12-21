@@ -24,10 +24,21 @@ enum GoogleFailure {
   /// documentation says, or too large.
   unexpected,
 
-  /// Google does not know the client the app signs in as, or does not let
-  /// it sign in this way: the id or the secret is wrong, or the client is
-  /// of another kind.
+  /// Google does not let the client the app signs in as do this: it is
+  /// not allowed to sign in this way, or what it asks Google for is
+  /// switched off in its project.
   appRefused,
+
+  /// Google does not know a client of this id that may sign in with a
+  /// code: the id is wrong, or the client is of another kind.
+  clientUnknown,
+
+  /// Google knows the client, and its secret is another one.
+  secretRefused,
+
+  /// Google does not let a client that signs in with a code ask for what
+  /// the app asks for.
+  scopeRefused,
 
   /// The user said no on Google's page, or their organisation does.
   denied,
@@ -186,7 +197,14 @@ class GoogleAuth {
       'client_id': _app.id,
       'scope': scope,
     });
-    if (status != 200) throw _refusal(answer, GoogleFailure.unexpected);
+    if (status != 200) {
+      // Only the id was sent: it is the id that Google does not know.
+      throw _refusal(
+        answer,
+        GoogleFailure.unexpected,
+        invalidClient: GoogleFailure.clientUnknown,
+      );
+    }
 
     final deviceCode = _opaque(answer['device_code'], 2048);
     final userCode = answer['user_code'];
@@ -299,19 +317,22 @@ class GoogleAuth {
 
   /// Why Google said no, from what its answer calls the error.
   /// [invalidGrant] is what "this code or sign-in is not good" means for
-  /// the question that was asked.
+  /// the question that was asked, and [invalidClient] what "this client
+  /// is not good" means for it: where the secret went along, and the id
+  /// was taken before, it is the secret.
   static GoogleException _refusal(
     Map<String, Object?> answer,
-    GoogleFailure invalidGrant,
-  ) => GoogleException(switch (answer['error'] ?? answer['error_code']) {
+    GoogleFailure invalidGrant, {
+    GoogleFailure invalidClient = GoogleFailure.secretRefused,
+  }) => GoogleException(switch (answer['error'] ?? answer['error_code']) {
     'access_denied' ||
     'admin_policy_enforced' ||
     'org_internal' => GoogleFailure.denied,
     'expired_token' => GoogleFailure.codeExpired,
     'invalid_grant' => invalidGrant,
-    'invalid_client' ||
+    'invalid_client' => invalidClient,
+    'invalid_scope' => GoogleFailure.scopeRefused,
     'unauthorized_client' ||
-    'invalid_scope' ||
     'unsupported_grant_type' => GoogleFailure.appRefused,
     'rate_limit_exceeded' ||
     'temporarily_unavailable' ||

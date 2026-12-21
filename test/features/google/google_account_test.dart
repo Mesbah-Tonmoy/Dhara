@@ -371,7 +371,7 @@ void main() {
 
         await account.signIn();
 
-        expect(account.failure, GoogleFailure.appRefused);
+        expect(account.failure, GoogleFailure.clientUnknown);
         expect(account.code, isNull);
         expect(account.isBusy, isFalse);
         // Another client can be typed, which is then the one asked as.
@@ -380,6 +380,26 @@ void main() {
         expect(apps.last.id, 'other-client');
       },
     );
+
+    test('a secret that is not the client\'s shows only once the code '
+        'is asked about, and is said as that', () async {
+      final account = await withClient();
+      google
+        ..answer(StandInGoogle.codePath, [(200, StandInGoogle.code)])
+        ..answer(StandInGoogle.tokenPath, [
+          (401, {'error': 'invalid_client'}),
+        ]);
+
+      final done = account.signIn();
+      await until(account, () => account.code != null);
+      await waits.pass();
+      await done;
+
+      expect(account.failure, GoogleFailure.secretRefused);
+      expect(account.code, isNull);
+      expect(account.isSignedIn, isFalse);
+      expect(await secrets.read(GoogleSignIn.tokenName), isNull);
+    });
 
     test('closing the app while it waits gives the try up', () async {
       final account = await withClient();

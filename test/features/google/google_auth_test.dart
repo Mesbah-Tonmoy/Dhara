@@ -142,8 +142,9 @@ void main() {
 
     test('says why Google gave none', () async {
       for (final (status, body, failure) in <(int, Object?, GoogleFailure)>[
-        (401, {'error': 'invalid_client'}, GoogleFailure.appRefused),
-        (400, {'error': 'invalid_scope'}, GoogleFailure.appRefused),
+        (401, {'error': 'invalid_client'}, GoogleFailure.clientUnknown),
+        (400, {'error': 'invalid_scope'}, GoogleFailure.scopeRefused),
+        (400, {'error': 'unauthorized_client'}, GoogleFailure.appRefused),
         (403, {'error_code': 'rate_limit_exceeded'}, GoogleFailure.unreachable),
         (403, {'error': 'org_internal'}, GoogleFailure.denied),
         (400, {'error': 'something_new'}, GoogleFailure.unexpected),
@@ -227,7 +228,7 @@ void main() {
         (403, 'access_denied', GoogleFailure.denied),
         (400, 'expired_token', GoogleFailure.codeExpired),
         (400, 'invalid_grant', GoogleFailure.codeExpired),
-        (401, 'invalid_client', GoogleFailure.appRefused),
+        (401, 'invalid_client', GoogleFailure.secretRefused),
         (400, 'unsupported_grant_type', GoogleFailure.appRefused),
         (403, 'admin_policy_enforced', GoogleFailure.denied),
         (400, 'never_heard_of', GoogleFailure.unexpected),
@@ -316,7 +317,7 @@ void main() {
     test('says that the sign-in is over, or that Google cannot say', () async {
       for (final (status, body, failure) in <(int, Object?, GoogleFailure)>[
         (400, {'error': 'invalid_grant'}, GoogleFailure.signInEnded),
-        (401, {'error': 'invalid_client'}, GoogleFailure.appRefused),
+        (401, {'error': 'invalid_client'}, GoogleFailure.secretRefused),
         (500, {'error': 'invalid_grant'}, GoogleFailure.unreachable),
         (400, {'error': 'server_error'}, GoogleFailure.unreachable),
         (200, {'access_token': 'a'}, GoogleFailure.unexpected),
