@@ -698,8 +698,9 @@ Done:
   user's Drive, where the user sees them, and still sees none of the
   user's other files. The brief's lines for Network and Privacy were
   changed with the user's word. In the Google Cloud project the scope
-  under "Data Access" is `…/auth/drive.file` now. **Not tried yet:** that
-  Google takes `drive.file` from this flow.
+  under "Data Access" is `…/auth/drive.file` now. The user tried it the
+  same day: with `drive.file` Google gives a code. **Not tried yet:**
+  everything after the code.
 
 ## Later on 2026-11-21
 

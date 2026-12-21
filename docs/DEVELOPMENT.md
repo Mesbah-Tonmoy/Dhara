@@ -1920,8 +1920,10 @@ folder only the app sees) among the scopes it may ask for, and Google's
 service answers it with `invalid_scope`, "Invalid device flow scope". So
 the app asks for `drive.file` instead: the files the app itself made,
 which lie in the user's Drive where the user sees them. The brief was
-changed for it with the user's word. **Not tried with a real account
-since:** that `drive.file` is taken, and everything after the code.
+changed for it with the user's word. With `drive.file` Google gave the
+user a code the same day. **Not tried with a real account yet:**
+everything after the code (agreeing on Google's page, the sign-in being
+kept, the folder and the file on Drive, a second PC, signing out).
 
 The sign-in is Google's flow for devices, the only one that needs neither
 a page inside the app nor a port on this PC. `GoogleAuth`
