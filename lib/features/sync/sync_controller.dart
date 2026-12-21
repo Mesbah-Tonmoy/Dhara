@@ -31,8 +31,8 @@ enum SyncProblem {
 /// Keeps My List and the watch history the same on the user's PCs, through
 /// one of two places, or both: a folder the user names, one that a program
 /// of theirs (OneDrive, Google Drive for desktop, another) keeps the same
-/// on those PCs; and the app's own hidden folder in the user's Google
-/// Drive, once they signed in to it ([drive], [setDrive]).
+/// on those PCs; and a folder the app makes for itself in the user's
+/// Google Drive, once they signed in to it ([drive], [setDrive]).
 ///
 /// A sync reads the files other copies of the app wrote into a place,
 /// merges them into the library (`SyncStore`), and writes this copy's own

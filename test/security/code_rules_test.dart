@@ -110,11 +110,11 @@ void main() {
       const authFile = 'lib/features/google/google_auth.dart';
       final auth = File(authFile).readAsStringSync();
 
-      // One scope, the app's own hidden folder, named in one place.
+      // One scope, the files the app itself made, named in one place.
       final scopes = _hits(lib, RegExp(r'''auth/[a-z.]+(?=['"])'''));
       expect(
         [for (final hit in scopes) '${hit.file}: ${hit.match[0]}'],
-        ['$authFile: auth/drive.appdata'],
+        ['$authFile: auth/drive.file'],
       );
 
       // Asked of Google's sign-in host over https, and of nobody a caller
@@ -179,8 +179,8 @@ void main() {
       );
     });
 
-    test('on Drive the app lists, reads and writes sync files in its own '
-        'hidden folder, and removes nothing', () {
+    test('on Drive the app lists, reads and writes sync files in one '
+        'folder it makes for them, and removes nothing', () {
       const driveFile = 'lib/features/google/google_drive.dart';
       final source = [
         for (final file in lib)
@@ -210,8 +210,9 @@ void main() {
         ['GoogleDrive(access: access)'],
       );
 
-      // Four requests: the listing of the app's folder, a file's bytes,
-      // new bytes for a file, and a new file in that folder.
+      // Six requests: the listing of the app's folder, a file's bytes,
+      // new bytes for a file, the look for the folder, the making of
+      // it, and a new file in it.
       expect(
         [
           for (final hit in _hits(source, RegExp(r"path: '([^']*)'")))
@@ -221,6 +222,8 @@ void main() {
           '/drive/v3/files',
           r'/drive/v3/files/${file.id}',
           r'/upload/drive/v3/files/${replacing.id}',
+          '/drive/v3/files',
+          '/drive/v3/files',
           '/upload/drive/v3/files',
         ],
       );
@@ -230,10 +233,41 @@ void main() {
             hit.match[1],
         ],
         // The first drops the connections; it asks for nothing.
-        ['close', 'get', 'get', 'patchBytes', 'postBytes'],
+        ['close', 'get', 'get', 'patchBytes', 'get', 'postJson', 'postBytes'],
       );
-      expect(drive, contains("static const folder = 'appDataFolder';"));
-      expect(drive, contains("'spaces': folder,"));
+      // Both questions are about what is not in the bin: the files of
+      // one folder, and the folders of one name. The only thing made
+      // that is no sync file is that folder, and a new file goes into
+      // it and nowhere else.
+      expect(drive, contains("static const folderName = 'Dhara';"));
+      expect(drive, contains("static const space = 'drive';"));
+      expect(
+        [
+          for (final hit in _hits(source, RegExp(r"'spaces': (\w+),")))
+            hit.match[1],
+        ],
+        ['space', 'space'],
+      );
+      expect(
+        drive,
+        contains('''          'q': "'\$folder' in parents and trashed = false",'''),
+      );
+      expect(
+        drive,
+        contains(
+          '''            "mimeType = '\$_folderType' and name = '\$folderName' "\n'''
+          "            'and trashed = false',",
+        ),
+      );
+      expect(
+        drive,
+        contains(
+          '_http.postJson(url, const {\n'
+          "        'name': folderName,\n"
+          "        'mimeType': _folderType,\n"
+          '      }, headers: headers),',
+        ),
+      );
       expect(drive, contains("'parents': [folder],"));
 
       // Only a sync file is listed, and only one is written; what Drive
@@ -273,7 +307,8 @@ void main() {
         _hits(
           source,
           RegExp(
-            r'delete|DELETE|trash|permissions|addParents|removeParents|'
+            r'delete|DELETE|trash(?!ed = false)|permissions|addParents|'
+            r'removeParents|'
             r'/copy|/export',
             caseSensitive: false,
           ),

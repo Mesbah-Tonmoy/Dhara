@@ -11,7 +11,7 @@ import 'package:dhara/features/sync/sync_file.dart';
 /// did not take the last one.
 typedef GoogleAccess = Future<String> Function({bool fresh});
 
-/// A sync file as it lies in the app's folder on Drive.
+/// A sync file as it lies in the app's folder in the user's Drive.
 class DriveFile {
   const DriveFile({
     required this.id,
@@ -33,11 +33,17 @@ class DriveFile {
   final int? size;
 }
 
-/// The app's own hidden folder in the user's Google Drive, as far as the
-/// sync needs it (BRIEF section 7, Network): the sync files in it are
-/// listed ([list]), read ([read]) and written ([write]). Nothing is ever
-/// removed there, and nothing outside that folder is asked for: the one
-/// scope of the sign-in reaches no further anyway.
+/// The app's own folder in the user's Google Drive, as far as the sync
+/// needs it (BRIEF section 7, Network): the sync files in it are listed
+/// ([list]), read ([read]) and written ([write]). Nothing is ever removed
+/// there, and nothing outside that folder is asked for.
+///
+/// The folder is one the app makes itself, called [folderName], which
+/// the user sees in their Drive. The one scope of the sign-in lets the
+/// app see what it made itself and none of the user's other files, so a
+/// folder of that name the user made is not found, and not used. If the
+/// user takes the folder away, the app makes a new one the next time it
+/// writes.
 ///
 /// - Talks to `www.googleapis.com` over https only, through a
 ///   [SafeHttpClient]: no cookies, a time limit and a size limit, and a
@@ -68,8 +74,15 @@ class GoogleDrive {
 
   static const host = 'www.googleapis.com';
 
-  /// Drive's name for the folder only this app sees.
-  static const folder = 'appDataFolder';
+  /// What the app calls the folder it makes for its sync files.
+  static const folderName = 'Dhara';
+
+  /// The part of Drive that is asked: the user's own files, of which
+  /// the sign-in shows the app only its own.
+  static const space = 'drive';
+
+  /// What Drive calls a folder.
+  static const _folderType = 'application/vnd.google-apps.folder';
 
   /// The most Drive takes in one piece. A sync file is far smaller.
   static const maxUploadBytes = 5 * 1024 * 1024;
@@ -89,21 +102,29 @@ class GoogleDrive {
   final bool _ownsHttp;
   final Uri _endpoint;
 
+  /// What Drive calls the app's folder, as the last look found it.
+  String? _folder;
+
   /// Drops the connections, if this made them itself.
   void close() {
     if (_ownsHttp) _http.close();
   }
 
-  /// The sync files in the app's folder, by name. Drive can hold two
-  /// files of one name; of such the one written last is listed.
+  /// The sync files in the app's folder, by name; none if the app has
+  /// made no folder yet. Drive can hold two files of one name; of such
+  /// the one written last is listed.
   Future<List<DriveFile>> list() async {
+    // Looked for each time: the user may have taken it away since.
+    final folder = _folder = await _findFolder();
+    if (folder == null) return const [];
     final latest = <String, DriveFile>{};
     String? page;
     for (var pages = 0; pages < _maxPages; pages++) {
       final url = _endpoint.replace(
         path: '/drive/v3/files',
         queryParameters: {
-          'spaces': folder,
+          'spaces': space,
+          'q': "'$folder' in parents and trashed = false",
           'fields': 'nextPageToken,files(id,name,size,modifiedTime)',
           'pageSize': '$_pageSize',
           'pageToken': ?page,
@@ -204,6 +225,79 @@ class GoogleDrive {
       if (response.statusCode != 404) throw _refusal(response);
     }
 
+    // A new file goes into the app's folder, which is made first if
+    // there is none. If the folder is gone since it was last looked
+    // for, it is looked for, or made, once more.
+    final known = _folder;
+    if (known != null && await _create(name, bytes, known)) return;
+    final folder = _folder = await _findFolder() ?? await _makeFolder();
+    if (!await _create(name, bytes, folder)) {
+      throw const GoogleException(GoogleFailure.unexpected);
+    }
+  }
+
+  /// The app's folder: of the folders called [folderName] that the app
+  /// can see (those it made itself) the one made first, so that two
+  /// copies that each made one settle on the same; `null` if there is
+  /// none.
+  Future<String?> _findFolder() async {
+    final url = _endpoint.replace(
+      path: '/drive/v3/files',
+      queryParameters: {
+        'spaces': space,
+        'q':
+            "mimeType = '$_folderType' and name = '$folderName' "
+            'and trashed = false',
+        'orderBy': 'createdTime',
+        'fields': 'files(id,name,mimeType)',
+        'pageSize': '10',
+      },
+    );
+    final response = await _send((headers) => _http.get(url, headers: headers));
+    if (!response.isOk) throw _refusal(response);
+    final files = _objectOf(response)?['files'];
+    if (files is! List<Object?>) {
+      throw const GoogleException(GoogleFailure.unexpected);
+    }
+    for (final entry in files) {
+      if (entry is! Map<String, Object?>) {
+        throw const GoogleException(GoogleFailure.unexpected);
+      }
+      final id = entry['id'];
+      if (entry['name'] == folderName &&
+          entry['mimeType'] == _folderType &&
+          id is String &&
+          _id.hasMatch(id)) {
+        return id;
+      }
+    }
+    return null;
+  }
+
+  /// Makes the app's folder, in the user's Drive; returns what Drive
+  /// calls it.
+  Future<String> _makeFolder() async {
+    final url = _endpoint.replace(
+      path: '/drive/v3/files',
+      queryParameters: {'fields': 'id'},
+    );
+    final response = await _send(
+      (headers) => _http.postJson(url, const {
+        'name': folderName,
+        'mimeType': _folderType,
+      }, headers: headers),
+    );
+    if (!response.isOk) throw _refusal(response);
+    final id = _objectOf(response)?['id'];
+    if (id is! String || !_id.hasMatch(id)) {
+      throw const GoogleException(GoogleFailure.unexpected);
+    }
+    return id;
+  }
+
+  /// Puts [bytes] into [folder] as a new file called [name]. Returns
+  /// `false` if that folder is no longer there.
+  Future<bool> _create(String name, List<int> bytes, String folder) async {
     // Two parts, as Drive asks for a new file: what it is called and
     // where it goes, then what it holds. What parts them is made up anew
     // each time, at random, so that nothing a file holds can end a part.
@@ -243,7 +337,9 @@ class GoogleDrive {
         timeout: _fileTime,
       ),
     );
+    if (response.statusCode == 404) return false;
     if (!response.isOk) throw _refusal(response);
+    return true;
   }
 
   /// Sends a request with what the sign-in gives for it; once more, with

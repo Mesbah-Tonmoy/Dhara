@@ -14,9 +14,22 @@ class StoredFile {
   Uint8List bytes;
   DateTime modified;
 
-  /// Where it was put: `["appDataFolder"]` for a file of the app's own
-  /// folder.
+  /// Where it was put: what Drive calls the folder, or `"root"`.
   final List<Object?> parents;
+
+  /// In the bin.
+  var trashed = false;
+}
+
+/// A folder as [StandInDrive] holds it.
+class StoredFolder {
+  StoredFolder(this.name, this.created);
+
+  final String name;
+  final DateTime created;
+
+  /// In the bin, and with it what is in it.
+  var trashed = false;
 }
 
 /// Stands in for the Drive API (`www.googleapis.com`) on the loopback
@@ -35,6 +48,24 @@ class StandInDrive {
 
   /// The files, by what Drive calls them.
   final files = <String, StoredFile>{};
+
+  /// The folders, by what Drive calls them.
+  final folders = <String, StoredFolder>{};
+
+  /// The app's folder, made as the app makes it if there is none yet.
+  String get appFolder {
+    for (final MapEntry(key: id, value: folder) in folders.entries) {
+      if (folder.name == GoogleDrive.folderName && !folder.trashed) return id;
+    }
+    return makeFolder(GoogleDrive.folderName);
+  }
+
+  /// Makes a folder; returns what Drive calls it.
+  String makeFolder(String name) {
+    final id = 'folder_${++_made}-x';
+    folders[id] = StoredFolder(name, _now());
+    return id;
+  }
 
   /// The tokens that are taken.
   var accepted = {'access-1'};
@@ -65,13 +96,11 @@ class StandInDrive {
     endpoint: url('/'),
   );
 
-  /// Puts a file there as if a copy of the app had written it; returns
-  /// what Drive calls it.
-  String put(
-    String name,
-    List<int> bytes, {
-    List<Object?> parents = const ['appDataFolder'],
-  }) {
+  /// Puts a file there as if a copy of the app had written it, into the
+  /// app's folder unless [parents] says where; returns what Drive calls
+  /// it.
+  String put(String name, List<int> bytes, {List<Object?>? parents}) {
+    parents ??= [appFolder];
     final id = 'file_${++_made}-x';
     files[id] = StoredFile(name, Uint8List.fromList(bytes), _now(), parents);
     return id;
@@ -110,6 +139,21 @@ class StandInDrive {
         return request.response.close();
       case 'POST' when path == upload && query['uploadType'] == 'multipart':
         return _create(request);
+      case 'POST' when path == meta:
+        // A file without content: only a folder is made that way here.
+        final Object? said;
+        try {
+          said = jsonDecode(utf8.decode(await _bodyOf(request)));
+        } on FormatException {
+          return _refuse(request, 400, 'parseError');
+        }
+        if (request.headers.contentType?.mimeType != 'application/json' ||
+            said is! Map<String, Object?> ||
+            said['name'] is! String ||
+            said['mimeType'] != _folderType) {
+          return _refuse(request, 400, 'badContent');
+        }
+        return _json(request, {'id': makeFolder(said['name']! as String)});
       case 'PATCH'
           when path.startsWith('$upload/') && query['uploadType'] == 'media':
         final id = path.substring(upload.length + 1);
@@ -126,21 +170,72 @@ class StandInDrive {
     }
   }
 
+  static const _folderType = 'application/vnd.google-apps.folder';
+
+  bool _inBin(StoredFile file) =>
+      file.trashed ||
+      file.parents.any((parent) => folders[parent]?.trashed ?? false);
+
+  /// Lists what the app made, as far as the question `q` asks for it.
+  /// Of that language it knows what the app uses: `and` between
+  /// `mimeType = '…'`, `name = '…'`, `trashed = false` and
+  /// `'…' in parents`.
   Future<void> _list(HttpRequest request, Map<String, String> query) {
-    final spaces = (query['spaces'] ?? 'drive').split(',');
-    final listed = [
+    if (query['spaces'] != 'drive') {
+      return _refuse(request, 400, 'invalid');
+    }
+    String? type;
+    String? name;
+    String? parent;
+    var bin = true;
+    for (final clause in (query['q'] ?? '').split(' and ')) {
+      final part = clause.trim();
+      if (part.isEmpty) continue;
+      final typed = RegExp(r"^mimeType = '([^']*)'$").firstMatch(part);
+      final named = RegExp(r"^name = '([^']*)'$").firstMatch(part);
+      final inside = RegExp(r"^'([^']*)' in parents$").firstMatch(part);
+      if (typed != null) {
+        type = typed[1];
+      } else if (named != null) {
+        name = named[1];
+      } else if (inside != null) {
+        parent = inside[1];
+      } else if (part == 'trashed = false') {
+        bin = false;
+      } else {
+        return _refuse(request, 400, 'invalid');
+      }
+    }
+    final found = [
+      for (final MapEntry(key: id, value: folder) in folders.entries)
+        if ((type == null || type == _folderType) &&
+            (name == null || name == folder.name) &&
+            (parent == null || parent == 'root') &&
+            (bin || !folder.trashed))
+          (
+            folder.created,
+            {'id': id, 'name': folder.name, 'mimeType': _folderType},
+          ),
       for (final MapEntry(key: id, value: file) in files.entries)
-        if (file.parents.contains('appDataFolder')
-            ? spaces.contains('appDataFolder')
-            : spaces.contains('drive'))
-          {
-            'id': id,
-            'name': file.name,
-            'size': '${file.bytes.length}',
-            'modifiedTime': file.modified.toIso8601String(),
-            'mimeType': 'application/gzip',
-          },
+        if ((type == null || type == 'application/gzip') &&
+            (name == null || name == file.name) &&
+            (parent == null || file.parents.contains(parent)) &&
+            (bin || !_inBin(file)))
+          (
+            file.modified,
+            {
+              'id': id,
+              'name': file.name,
+              'size': '${file.bytes.length}',
+              'modifiedTime': file.modified.toIso8601String(),
+              'mimeType': 'application/gzip',
+            },
+          ),
     ];
+    if (query['orderBy'] == 'createdTime') {
+      found.sort((a, b) => a.$1.compareTo(b.$1));
+    }
+    final listed = [for (final (_, entry) in found) entry];
     final asked = int.tryParse(query['pageSize'] ?? '') ?? 100;
     final size = asked < pageLimit ? asked : pageLimit;
     final from = int.tryParse(query['pageToken'] ?? '') ?? 0;
@@ -184,13 +279,18 @@ class StandInDrive {
         said['name'] is! String) {
       return _refuse(request, 400, 'badContent');
     }
+    final parents = switch (said['parents']) {
+      final List<Object?> parents => parents,
+      _ => const <Object?>['root'],
+    };
+    // A folder that is not there takes no file.
+    if (parents.any((parent) => parent != 'root' && folders[parent] == null)) {
+      return _refuse(request, 404, 'notFound');
+    }
     final id = put(
       said['name']! as String,
       latin1.encode(media),
-      parents: switch (said['parents']) {
-        final List<Object?> parents => parents,
-        _ => const ['root'],
-      },
+      parents: parents,
     );
     return _json(request, {'id': id});
   }

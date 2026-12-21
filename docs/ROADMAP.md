@@ -617,7 +617,9 @@ Found in Google's documentation on 2026-12-15:
   (a listener, and a browser the app starts); pasting a code into the app
   and an address scheme of the app's own are no longer supported.
 - **The scope:** `drive.appdata`, the app's own hidden folder in the
-  user's Drive. Google calls it non-sensitive.
+  user's Drive. Google calls it non-sensitive. *(Wrong, as the user's
+  first try showed on 2026-12-22: see (6a'). The scope is `drive.file`
+  now.)*
 - **A Google Cloud project in "Testing"** gives a sign-in that ends after
   seven days, to at most 100 listed users. One that is published ("In
   production") is open to any Google account. For non-sensitive scopes
@@ -684,6 +686,20 @@ Done:
   **Still to do, (6b):** what a production build is given
   (`tool/package.ps1`), and where it keeps the sign-in, which its store
   for the TMDB key cannot.
+- **(6a'), 2026-12-22, after the user's first try with a real client.**
+  "Get a code" was refused. The app said only that Google did not accept
+  the client; it now says which it is (the id or the client's type, the
+  secret, or the scope). Asked directly, Google answered `invalid_scope`,
+  "Invalid device flow scope: …/auth/drive.appdata": its service does not
+  take that scope from a sign-in with a code, though its page on the flow
+  lists it. The plan had gone by that page and had not been tried. The
+  user chose `drive.file` over a sign-in that listens on a port: the app
+  keeps its sync files in a folder called "Dhara" that it makes in the
+  user's Drive, where the user sees them, and still sees none of the
+  user's other files. The brief's lines for Network and Privacy were
+  changed with the user's word. In the Google Cloud project the scope
+  under "Data Access" is `…/auth/drive.file` now. **Not tried yet:** that
+  Google takes `drive.file` from this flow.
 
 ## Later on 2026-11-21
 

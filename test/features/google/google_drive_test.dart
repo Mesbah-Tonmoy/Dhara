@@ -34,9 +34,22 @@ void main() {
     isA<GoogleException>().having((e) => e.failure, 'failure', failure),
   );
 
+  /// Whether [request] looks for the app's folder.
+  bool looksForFolder(HttpRequest request) =>
+      request.uri.queryParameters['q']?.contains('mimeType') ?? false;
+
   /// Answers the next request (or every one) with [status] and [body].
-  void answerWith(int status, Object? body, {bool always = false}) {
+  /// The look for the app's folder, which is there, is left to Drive;
+  /// with [folder] it is that look alone which gets the answer.
+  void answerWith(
+    int status,
+    Object? body, {
+    bool always = false,
+    bool folder = false,
+  }) {
+    if (!folder) server.appFolder;
     server.intercept = (request) async {
+      if (looksForFolder(request) != folder) return false;
       if (!always) server.intercept = null;
       await request.drain<void>();
       request.response
@@ -72,18 +85,33 @@ void main() {
         ..put('dhara-sync-UPPER-CASE.json.gz', [8])
         // Not in the app's folder: Drive does not list it there.
         ..put(_other, [9], parents: const ['root']);
+      // In the bin, and written last: not listed either.
+      server.files[server.put(_other, [9, 9, 9])]!.trashed = true;
 
       final files = await drive.list();
 
-      final (method, asked) = server.asked.single;
+      // First the folder the app made, then what is in it.
+      final [(lookupMethod, lookup), (method, asked)] = server.asked;
+      expect(lookupMethod, 'GET');
+      expect(lookup.path, '/drive/v3/files');
+      expect(lookup.queryParameters, {
+        'spaces': 'drive',
+        'q':
+            "mimeType = 'application/vnd.google-apps.folder' and "
+            "name = 'Dhara' and trashed = false",
+        'orderBy': 'createdTime',
+        'fields': 'files(id,name,mimeType)',
+        'pageSize': '10',
+      });
       expect(method, 'GET');
       expect(asked.path, '/drive/v3/files');
       expect(asked.queryParameters, {
-        'spaces': 'appDataFolder',
+        'spaces': 'drive',
+        'q': "'${server.appFolder}' in parents and trashed = false",
         'fields': 'nextPageToken,files(id,name,size,modifiedTime)',
         'pageSize': '100',
       });
-      expect(tokensAsked, [false]);
+      expect(tokensAsked, [false, false]);
       expect(files.map((file) => (file.name, file.id, file.size)), [
         (_own, own, 3),
         (_other, other, 2),
@@ -126,8 +154,80 @@ void main() {
       expect(files.map((file) => file.name), names);
       expect(
         server.asked.map((request) => request.$2.queryParameters['pageToken']),
-        [null, '3', '6'],
+        [null, null, '3', '6'],
+        reason: 'the look for the folder, then three pages',
       );
+    });
+
+    test('lists nothing, and asks no more, while the app has made no '
+        'folder; one the user made is not the app\'s', () async {
+      expect(await drive.list(), isEmpty);
+      expect(server.asked, hasLength(1));
+
+      // Drive shows the app only what the app made, so a folder of the
+      // user's is not in its answer. One of another name, or one in the
+      // bin, is not asked for.
+      server.makeFolder('Films');
+      final binned = server.makeFolder('Dhara');
+      server.folders[binned]!.trashed = true;
+      server.put(_own, [1], parents: [binned]);
+      server.asked.clear();
+
+      expect(await drive.list(), isEmpty);
+      expect(server.asked, hasLength(1));
+    });
+
+    test(
+      'of two folders the app made, the one made first is the one',
+      () async {
+        final first = server.makeFolder('Dhara');
+        final second = server.makeFolder('Dhara');
+        server
+          ..put(_own, [1], parents: [second])
+          ..put(_other, [2, 2], parents: [first]);
+
+        final files = await drive.list();
+
+        expect(files.map((file) => file.name), [_other]);
+        // And a new file goes there too.
+        await drive.write(_own, bytes);
+        expect(server.files.values.last.parents, [first]);
+      },
+    );
+
+    test('takes no answer about the folder that is not one, and no '
+        'folder that is not as Drive documents it', () async {
+      for (final answer in <Object?>[
+        'not json',
+        <String, Object?>{},
+        {'files': 'none'},
+        {
+          'files': ['a folder'],
+        },
+      ]) {
+        answerWith(200, answer, folder: true);
+        await expectLater(
+          drive.list(),
+          fails(GoogleFailure.unexpected),
+          reason: '$answer',
+        );
+      }
+
+      const type = 'application/vnd.google-apps.folder';
+      answerWith(200, {
+        'files': [
+          {'id': '../x', 'name': 'Dhara', 'mimeType': type},
+          {'id': "a' or 'b", 'name': 'Dhara', 'mimeType': type},
+          {'id': 7, 'name': 'Dhara', 'mimeType': type},
+          {'id': 'id-1', 'name': 'Other', 'mimeType': type},
+          {'id': 'id-2', 'name': 'Dhara', 'mimeType': 'application/gzip'},
+          {'id': 'id-3', 'name': 'Dhara'},
+        ],
+      }, folder: true);
+      server.asked.clear();
+
+      expect(await drive.list(), isEmpty);
+      expect(server.asked, hasLength(1), reason: 'no folder, no listing');
     });
 
     test('stops at ten pages, whatever Drive says comes after', () async {
@@ -137,7 +237,7 @@ void main() {
       }, always: true);
 
       expect(await drive.list(), isEmpty);
-      expect(server.asked, hasLength(10));
+      expect(server.asked, hasLength(11), reason: 'the folder, ten pages');
     });
 
     test('leaves out entries that are not as Drive documents them', () async {
@@ -275,17 +375,39 @@ void main() {
         'what it holds', () async {
       await drive.write(_own, bytes);
 
-      final (method, asked) = server.asked.single;
-      expect(method, 'POST');
-      expect(asked.path, '/upload/drive/v3/files');
-      expect(asked.queryParameters, {
+      // The first time, the folder is looked for and made.
+      expect(
+        [for (final (method, url) in server.asked) '$method ${url.path}'],
+        [
+          'GET /drive/v3/files',
+          'POST /drive/v3/files',
+          'POST /upload/drive/v3/files',
+        ],
+      );
+      expect(server.asked.last.$2.queryParameters, {
         'uploadType': 'multipart',
         'fields': 'id',
       });
+      final folder = server.folders.entries.single;
+      expect(folder.value.name, 'Dhara');
       final stored = server.files.values.single;
       expect(stored.name, _own);
-      expect(stored.parents, ['appDataFolder']);
+      expect(stored.parents, [folder.key]);
       expect(stored.bytes, bytes);
+
+      // The next file goes into the same folder, and so does another
+      // copy's: no second folder is made.
+      await drive.write(_other, bytes);
+      final elsewhere = server.drive(
+        ({bool fresh = false}) async => 'access-1',
+      );
+      addTearDown(elsewhere.close);
+      await elsewhere.write('dhara-sync-dhara-00000000000000cc.json.gz', bytes);
+      expect(server.folders, hasLength(1));
+      expect(server.files.values.map((file) => file.parents.single).toSet(), {
+        folder.key,
+      });
+      server.files.removeWhere((id, file) => file.name != _own);
       // And it is there for whoever lists and reads after.
       final file = (await drive.list()).single;
       expect(await drive.read(file, maxBytes: 1 << 20), bytes);
@@ -294,7 +416,9 @@ void main() {
     test('what parts the two parts is new every time', () async {
       final boundaries = <String?>{};
       server.intercept = (request) {
-        boundaries.add(request.headers.contentType?.parameters['boundary']);
+        if (request.uri.path.startsWith('/upload/')) {
+          boundaries.add(request.headers.contentType?.parameters['boundary']);
+        }
         return false;
       };
 
@@ -357,8 +481,48 @@ void main() {
         throwsArgumentError,
       );
       expect(server.asked, isEmpty);
-      expect(tokensAsked, [false], reason: 'the listing alone');
+      expect(tokensAsked, [false, false], reason: 'the listing alone');
     });
+
+    test('a folder that went since the listing is looked for again, and '
+        'made anew if it is gone', () async {
+      server.put(_other, [1]);
+      await drive.list();
+      final gone = server.appFolder;
+      server.folders.remove(gone);
+      server.asked.clear();
+
+      await drive.write(_own, bytes);
+
+      expect(
+        [for (final (method, url) in server.asked) '$method ${url.path}'],
+        [
+          'POST /upload/drive/v3/files',
+          'GET /drive/v3/files',
+          'POST /drive/v3/files',
+          'POST /upload/drive/v3/files',
+        ],
+      );
+      final made = server.folders.keys.single;
+      expect(made, isNot(gone));
+      expect(server.files.values.last.name, _own);
+      expect(server.files.values.last.parents, [made]);
+    });
+
+    test(
+      'a folder in the bin is not written into: a new one is made',
+      () async {
+        final binned = server.appFolder;
+        server.folders[binned]!.trashed = true;
+
+        expect(await drive.list(), isEmpty);
+        await drive.write(_own, bytes);
+
+        expect(server.folders, hasLength(2));
+        expect(server.files.values.single.parents, isNot([binned]));
+        expect((await drive.list()).single.name, _own);
+      },
+    );
 
     test('a file longer than Drive takes in one piece is not sent', () async {
       await expectLater(
@@ -392,8 +556,9 @@ void main() {
       await drive.write(_own, bytes);
       await drive.write(_other, bytes, replacing: file);
 
-      expect(headers, List.filled(4, 'Bearer access-1'));
-      expect(tokensAsked, List.filled(4, false));
+      // The look for the folder, the listing, and the three after.
+      expect(headers, List.filled(5, 'Bearer access-1'));
+      expect(tokensAsked, List.filled(5, false));
     });
 
     test('is asked for a new token, once, when Drive does not take the '
@@ -405,12 +570,12 @@ void main() {
 
       final file = (await drive.list()).single;
 
-      expect(tokensAsked, [false, true]);
-      expect(server.asked, hasLength(2));
+      expect(tokensAsked, [false, true, false]);
+      expect(server.asked, hasLength(3));
       // From then on the new one is what the sign-in gives.
       expect(await drive.read(file, maxBytes: 1 << 20), bytes);
       await drive.write(_own, bytes);
-      expect(tokensAsked, [false, true, false, false]);
+      expect(tokensAsked, [false, true, false, false, false]);
     });
 
     test('a new token that Drive does not take either ends it', () async {
@@ -531,6 +696,7 @@ void main() {
 
   test('the app\'s own client talks to Google\'s host for Drive only', () {
     expect(GoogleDrive.host, 'www.googleapis.com');
-    expect(GoogleDrive.folder, 'appDataFolder');
+    expect(GoogleDrive.folderName, 'Dhara');
+    expect(GoogleDrive.space, 'drive');
   });
 }

@@ -48,7 +48,7 @@ void main() {
       );
       expect(google.asked.single.$2, {
         'client_id': 'client-1',
-        'scope': 'https://www.googleapis.com/auth/drive.appdata',
+        'scope': 'https://www.googleapis.com/auth/drive.file',
       });
       expect(got.userCode, 'GQVQ-JKEC');
       expect(got.address, Uri.parse('https://www.google.com/device'));

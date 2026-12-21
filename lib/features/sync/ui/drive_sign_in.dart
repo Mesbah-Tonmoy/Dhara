@@ -113,8 +113,9 @@ class _DriveSignInCardState extends State<DriveSignInCard> {
             const Text(
               'Dhara shows you a code. You open Google\'s page in your own '
               'browser, type the code there and agree. Dhara never sees '
-              'your password, and all it can then reach is a hidden folder '
-              'of its own in your Drive: none of your files.',
+              'your password, and all it can then reach in your Drive is '
+              'what it made itself, a folder called Dhara: none of your '
+              'files.',
               style: _bodyStyle,
             ),
             const SizedBox(height: .8 * rem),

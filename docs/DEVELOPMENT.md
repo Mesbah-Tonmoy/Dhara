@@ -1908,18 +1908,27 @@ crosses to the other.
 
 Being built since 2026-12-18, so that the sync also works without a
 program that carries a folder ([ROADMAP.md](ROADMAP.md), point 9): the
-app is to keep its sync file in its own hidden folder in the user's
-Google Drive. **So far a development build can sign in, in Settings, as a
+app is to keep its sync file in a folder of its own in the user's Google
+Drive. **So far a development build can sign in, in Settings, as a
 client the user types there; a production build cannot yet** (it has no
 client, and shows nothing of it). Without a sign-in Google is never
-contacted. **Not tried with a real Google account yet.**
+contacted.
+
+**What a real account has shown so far (2026-12-22):** the user's first
+try was refused. Google's page on this flow lists `drive.appdata` (a
+folder only the app sees) among the scopes it may ask for, and Google's
+service answers it with `invalid_scope`, "Invalid device flow scope". So
+the app asks for `drive.file` instead: the files the app itself made,
+which lie in the user's Drive where the user sees them. The brief was
+changed for it with the user's word. **Not tried with a real account
+since:** that `drive.file` is taken, and everything after the code.
 
 The sign-in is Google's flow for devices, the only one that needs neither
 a page inside the app nor a port on this PC. `GoogleAuth`
 (`lib/features/google/google_auth.dart`) speaks it:
 
 - `requestCode` asks `oauth2.googleapis.com` for a code, naming the
-  client and the one scope, `drive.appdata`. The answer holds what the
+  client and the one scope, `drive.file`. The answer holds what the
   user types and where: Google's page for it, which the user opens in a
   browser of their own. An address is shown only if it is https and on
   `www.google.com`; anything else in the answer is replaced by the one
@@ -1966,14 +1975,21 @@ a code that ran out, a restart of the app, renewal and signing out.
 ### The app's folder on Drive
 
 `GoogleDrive` (`lib/features/google/google_drive.dart`) is the app's own
-hidden folder in the user's Drive (`appDataFolder`), as far as the sync
-needs it. It talks to `www.googleapis.com` through a `SafeHttpClient`
+folder in the user's Drive, as far as the sync needs it: a folder called
+"Dhara" that the app makes itself and the user sees. With `drive.file`
+Drive shows the app only what the app made, so a folder of that name the
+user made is not found and not used; of two the app made (two PCs, each
+the first to write, at the same moment) the one made first is the one,
+on every PC. It talks to `www.googleapis.com` through a `SafeHttpClient`
 that may ask no other host, and sends the hourly token of the sign-in
 with every request; if Drive does not take it ("401"), a new one is
 asked for, once.
 
-- `list` reads the listing of that folder, a hundred files a page and
-  ten pages at most, and keeps the entries that are sync files: a name
+- `list` looks for the folder (each time: the user may have taken it
+  away), and lists nothing if there is none. Otherwise it reads the
+  listing of what lies in it and is not in the bin, a hundred files a
+  page and ten pages at most, and keeps the entries that are sync files:
+  a name
   a copy gives its own (`syncDeviceOf`), an id of letters, digits, "-"
   and "_" (it goes into an address), and a time. Drive can hold two files
   of one name; of such the one written last is listed.
@@ -1983,8 +1999,10 @@ asked for, once.
 - `write` sends new bytes for a file the listing gave (`PATCH`), or
   makes a new file in the folder: one request of two parts, the name and
   the folder, then the bytes, parted by a line made up at random each
-  time. Only a sync file's name is written, and at most 5 MB, which is
-  what Drive takes in one piece.
+  time. If there is no folder it is made first, and if the one the
+  listing found is gone since, it is looked for or made once more. Only
+  a sync file's name is written, and at most 5 MB, which is what Drive
+  takes in one piece.
 
 Nothing is removed, shared or moved there. A refusal of Drive becomes a
 `GoogleFailure`: no room left (`driveFull`), too many requests or a
@@ -2017,7 +2035,8 @@ copy that wrote to both is merged twice, which changes nothing, and is
 counted once), and this copy's file is written to each place where the
 one lying there says something else. On Drive a file that has the id and
 the time it had when it was last read is not fetched again: a sync in
-which nothing changed is one request, the listing.
+which nothing changed is two requests, the look for the folder and the
+listing.
 
 What went wrong is said for each place: `problem` for the folder and the
 library, `driveProblem` (a `GoogleFailure`) for Drive. A sign-in that is

@@ -142,7 +142,10 @@ void main() {
       for (final (method, url) in server.asked)
         switch ((method, url.queryParameters)) {
           ('GET', {'alt': 'media'}) => 'read',
+          ('GET', {'q': final String q}) when q.contains('mimeType') =>
+            'folder',
           ('GET', _) => 'list',
+          ('POST', _) when url.path == '/drive/v3/files' => 'new folder',
           ('POST', _) => 'new file',
           ('PATCH', _) => 'new bytes',
           _ => '$method ${url.path}',
@@ -194,10 +197,10 @@ void main() {
         expect(a.sync.problem, isNull);
         expect(a.sync.syncedAt, DateTime.fromMillisecondsSinceEpoch(a.now));
         expect(a.sync.otherCopies, 0);
-        expect(requests(), ['list', 'new file']);
+        expect(requests(), ['folder', 'folder', 'new folder', 'new file']);
         final stored = server.files.values.single;
         expect(stored.name, a.fileName);
-        expect(stored.parents, ['appDataFolder']);
+        expect(stored.parents, [server.appFolder]);
         expect(fileOf(a).history.single.url, _film);
       },
     );
@@ -237,9 +240,9 @@ void main() {
       // Each sees its own file as it now lies there, once.
       later();
       await a.sync.syncNow();
-      expect(requests(), ['list', 'read', 'read']);
+      expect(requests(), ['folder', 'list', 'read', 'read']);
       await a.sync.syncNow();
-      expect(requests(), ['list']);
+      expect(requests(), ['folder', 'list']);
       expect(a.sync.otherCopies, 1, reason: 'b\'s file is still gone by');
 
       // Something new on b: a fetches b's file and no other, and writes
@@ -249,7 +252,7 @@ void main() {
       await b.sync.syncNow();
       requests();
       await a.sync.syncNow();
-      expect(requests(), ['list', 'read', 'new bytes']);
+      expect(requests(), ['folder', 'list', 'read', 'new bytes']);
       expect(a.watched, unorderedEquals([_film, _other]));
     });
 

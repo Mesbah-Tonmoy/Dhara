@@ -150,7 +150,7 @@ class GoogleGranted extends GoogleAnswer {
 ///   [SafeHttpClient]: no cookies, a time limit and a size limit, and no
 ///   redirect is followed, so a code or a token reaches Google and nobody
 ///   else.
-/// - Asks for one scope, [scope]: the app's own hidden folder in the
+/// - Asks for one scope, [scope]: the files the app itself made in the
 ///   user's Drive.
 /// - Google's answers are untrusted input: each is taken apart strictly,
 ///   and one that is not what is expected is a
@@ -171,9 +171,12 @@ class GoogleAuth {
 
   static const host = 'oauth2.googleapis.com';
 
-  /// The one thing the app asks for: to see, make and remove its own data
-  /// in the user's Drive, in a folder nobody else sees.
-  static const scope = 'https://www.googleapis.com/auth/drive.appdata';
+  /// The one thing the app asks for: the files it made itself in the
+  /// user's Drive, and none of the user's other files. (The scope for a
+  /// folder nobody else sees, `drive.appdata`, is in Google's list of
+  /// what a sign-in with a code may ask for, and its service refuses it:
+  /// found on 2026-12-22 with a real client.)
+  static const scope = 'https://www.googleapis.com/auth/drive.file';
 
   /// Where the user types the code, if Google's answer names no such
   /// address of its own.

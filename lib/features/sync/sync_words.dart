@@ -67,8 +67,8 @@ String driveStatus({
     const off =
         'Off. Sign in to Google, and My List and the watch history are '
         'the same on all your PCs through your Google Drive, with no '
-        'other program. What you watched then lies in a hidden folder of '
-        'your Drive that only Dhara reads; Google keeps it.';
+        'other program. What you watched then lies in a folder called '
+        'Dhara in your Drive; Google keeps it.';
     return unheard
         ? 'Signed out on this PC. Google could not be told: Dhara is '
               'still listed in your Google account, under the apps that '

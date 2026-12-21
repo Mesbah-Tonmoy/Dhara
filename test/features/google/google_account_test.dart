@@ -309,7 +309,7 @@ void main() {
       expect(sync.drive, isNotNull);
       expect(sync.driveProblem, isNull);
       expect(sync.syncedAt, isNotNull);
-      expect(drive.files.values.single.parents, ['appDataFolder']);
+      expect(drive.files.values.single.parents, [drive.appFolder]);
       // The sign-in is in no setting.
       expect(settings.values.keys, {
         SyncController.driveKey,
