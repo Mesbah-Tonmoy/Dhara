@@ -350,8 +350,4 @@ class FirstStartScope extends InheritedNotifier<FirstStartController> {
   /// one); the calling widget rebuilds whenever it changes.
   static FirstStartController? maybeOf(BuildContext context) =>
       context.dependOnInheritedWidgetOfExactType<FirstStartScope>()?.notifier;
-
-  /// The same, without rebuilding on changes (for event handlers).
-  static FirstStartController? maybeRead(BuildContext context) =>
-      context.getInheritedWidgetOfExactType<FirstStartScope>()?.notifier;
 }

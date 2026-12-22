@@ -133,19 +133,6 @@ void main() {
     });
   });
 
-  group('savedSubtitleName', () {
-    test('takes the subtitle types the player takes, and no other', () {
-      expect(
-        savedSubtitleName('The.Bay.S01E02.en.SRT'),
-        'The.Bay.S01E02.en.srt',
-      );
-      expect(savedSubtitleName('a.ass'), 'a.ass');
-      expect(savedSubtitleName('a.mkv'), isNull);
-      expect(savedSubtitleName('a.srt.exe'), isNull);
-      expect(savedSubtitleName('a.sub'), isNull);
-    });
-  });
-
   group('titleFolderName', () {
     test('is the title, with its year', () {
       expect(titleFolderName('Vivarium', year: 2019), 'Vivarium (2019)');

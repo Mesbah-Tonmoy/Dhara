@@ -347,17 +347,7 @@ void main() {
       [for (final download in store.all()) download.name],
       ['c.mkv', 'a.mkv', 'b.mkv'],
     );
-    expect(
-      store
-          .byUrls(const [
-            'http://a.test/a.mkv',
-            'http://a.test/nothing.mkv',
-            'http://a.test/b.mkv',
-            'http://a.test/a.mkv',
-          ])
-          .map((url, download) => MapEntry(url, download.name)),
-      {'http://a.test/a.mkv': 'a.mkv', 'http://a.test/b.mkv': 'b.mkv'},
-    );
+    expect(store.byUrl('http://a.test/a.mkv')!.name, 'a.mkv');
     expect(store.byUrl('http://a.test/nothing.mkv'), isNull);
     expect(store.byId(99), isNull);
   });

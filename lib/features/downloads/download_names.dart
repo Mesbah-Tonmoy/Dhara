@@ -113,28 +113,20 @@ String _extensionOf(String name) {
 /// may come with the folders it lies in.
 String _lastPart(String name) => name.split(RegExp(r'[\\/]')).last;
 
-String? _savedName(String serverName, Iterable<String> extensions) {
+/// The name a video is saved under, made from the name its server gives
+/// it: that name made safe (see [safeNamePart]), with its extension in
+/// lower case. `null` unless the extension is one of the video whitelist
+/// ([videoFileExtensions]), so nothing but a video's name can come of it.
+String? savedVideoName(String serverName) {
   final name = _lastPart(serverName);
   final extension = _extensionOf(name);
-  if (!extensions.contains(extension)) return null;
+  if (!videoFileExtensions.contains(extension)) return null;
   final stem = safeNamePart(
     name.substring(0, name.length - extension.length - 1),
     maxLength: maxFileStemLength,
   );
   return '${stem ?? 'video'}.$extension';
 }
-
-/// The name a video is saved under, made from the name its server gives
-/// it: that name made safe (see [safeNamePart]), with its extension in
-/// lower case. `null` unless the extension is one of the video whitelist
-/// ([videoFileExtensions]), so nothing but a video's name can come of it.
-String? savedVideoName(String serverName) =>
-    _savedName(serverName, videoFileExtensions);
-
-/// The same for a subtitle file that belongs to a video
-/// ([subtitleFileExtensions]).
-String? savedSubtitleName(String serverName) =>
-    _savedName(serverName, subtitleFileExtensions);
 
 /// How long the part of a subtitle file's name may be that tells it from
 /// the others of its video ("en", "eng.forced").

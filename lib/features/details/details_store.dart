@@ -101,12 +101,6 @@ class TitlePage {
   /// How far each of [copies] was watched, by its address; only those that
   /// were.
   final Map<String, Watched> watched;
-
-  /// TMDB named it, surely or not.
-  bool get isMatched =>
-      matchState == MatchState.matched ||
-      matchState == MatchState.unsure ||
-      matchState == MatchState.byHand;
 }
 
 /// Reads what the page of a title shows from the library database.

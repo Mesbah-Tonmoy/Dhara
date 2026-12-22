@@ -336,7 +336,6 @@ void main() {
         final installers = FakeInstallerFetcher(progress: [1000, 4000]);
         final updates = withInstallers(installers);
         await updates.askNow();
-        expect(updates.canFetchInstaller, isTrue);
 
         final steps = <(UpdateStep?, int)>[];
         updates.addListener(
@@ -392,7 +391,7 @@ void main() {
       final updates = withInstallers(null);
       await updates.askNow();
       expect(updates.available, isNotNull);
-      expect(updates.canFetchInstaller, isFalse);
+      expect(updates.canInstall, isFalse);
       expect(await updates.fetchInstaller(), isNull);
     });
 

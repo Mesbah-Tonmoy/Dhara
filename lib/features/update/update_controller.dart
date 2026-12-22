@@ -96,10 +96,8 @@ class UpdateController extends ChangeNotifier {
   /// one, or if none was made yet.
   UpdateAskProblem? get problem => _problem;
 
-  /// Whether this copy can fetch the installer of a newer version.
-  bool get canFetchInstaller => _installers != null;
-
-  /// Whether this copy can fetch that installer and start it.
+  /// Whether this copy can fetch the installer of a newer version and
+  /// start it.
   bool get canInstall => _installers != null && _launcher != null;
 
   /// An installer is being fetched, checked or started right now.
@@ -342,8 +340,4 @@ class UpdateScope extends InheritedNotifier<UpdateController> {
   /// it changes.
   static UpdateController? maybeOf(BuildContext context) =>
       context.dependOnInheritedWidgetOfExactType<UpdateScope>()?.notifier;
-
-  /// The same, without rebuilding on changes (for event handlers).
-  static UpdateController? maybeRead(BuildContext context) =>
-      context.getInheritedWidgetOfExactType<UpdateScope>()?.notifier;
 }

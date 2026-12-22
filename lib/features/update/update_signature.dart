@@ -28,7 +28,7 @@ class UpdateKey {
   /// bytes of X and Y in base64. `null` if it is anything else.
   static UpdateKey? from(String value) {
     final text = value.trim();
-    // 64 bytes in base64 are 88 characters, the last of them one "=".
+    // 64 bytes in base64 are 88 characters, the last two of them "=".
     if (!RegExp(r'^[A-Za-z0-9+/]{86}[A-Za-z0-9+/=]{2}$').hasMatch(text)) {
       return null;
     }

@@ -345,12 +345,6 @@ class DownloadStore {
   Download? byUrl(String url) =>
       _one(_db.select('SELECT $_columns FROM downloads WHERE url = ?', [url]));
 
-  /// The downloads among the videos at [urls], by address: what a title's
-  /// page shows on the buttons of its videos.
-  Map<String, Download> byUrls(Iterable<String> urls) => {
-    for (final url in urls.toSet())
-      if (byUrl(url) case final download?) url: download,
-  };
 
   Download? _one(ResultSet rows) =>
       rows.isEmpty ? null : _download(rows.single);

@@ -121,7 +121,6 @@ void main() {
       expect(page.language, 'en');
       expect(page.votes, 2500);
       expect(page.matchState, MatchState.matched);
-      expect(page.isMatched, isTrue);
       expect([for (final copy in page.copies) copy.height], [2160, 1080]);
       expect(page.episodes, isEmpty);
       expect(page.watched, isEmpty);
@@ -133,7 +132,7 @@ void main() {
       describe(unknown, state: MatchState.notFound);
       final away = add('Movies', 'Elsewhere (2021).mkv', source: 'flix');
 
-      expect(store().page(unknown)!.isMatched, isFalse);
+      expect(store().page(unknown)!.matchState, MatchState.notFound);
 
       final page = store(['icc']).page(away)!;
       expect(page.title.name, 'Elsewhere');
