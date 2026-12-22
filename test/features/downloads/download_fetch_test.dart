@@ -10,6 +10,9 @@ import 'package:flutter_test/flutter_test.dart';
 import '../../support/local_server.dart';
 import 'download_server.dart';
 
+const _srt = '1\n00:00:01,000 --> 00:00:02,000\nHi\n';
+const _banglaSrt = '1\n00:00:01,000 --> 00:00:02,000\nবাংলা\n';
+
 void main() {
   late LocalServer server;
   late LibraryDb library;
@@ -92,7 +95,7 @@ void main() {
     serveBytes(server, '/films/Tenet.2020.mkv', film);
     server
       ..serve('/films/Tenet.2020.srt', '1\n00:00:01,000 --> 00:00:02,000\nHi\n')
-      ..serve('/films/Tenet.2020.bn.srt', 'বাংলা');
+      ..serve('/films/Tenet.2020.bn.srt', _banglaSrt);
     final download = add(
       '/films/Tenet.2020.mkv',
       subtitles: const ['/films/Tenet.2020.srt', '/films/Tenet.2020.bn.srt'],
@@ -122,7 +125,7 @@ void main() {
       File(
         now.subtitlePath(now.subtitles[1], separator: Platform.pathSeparator),
       ).readAsStringSync(),
-      'বাংলা',
+      _banglaSrt,
     );
     expect(
       [
@@ -324,7 +327,7 @@ void main() {
     // With the session, the video and a subtitle file beside it are
     // fetched; a subtitle file on another server is asked without it.
     serveBytes(server, '/films/Tenet.2020.mkv', film);
-    server.serve('/films/Tenet.2020.srt', 'subtitle');
+    server.serve('/films/Tenet.2020.srt', _srt);
     expect(
       await fetch(download.id, headers: const {'x-emby-token': 'secret'}),
       FetchEnd.done,
@@ -335,9 +338,9 @@ void main() {
   test('the session of the video\'s server goes to that server only', () async {
     final other = await LocalServer.start();
     addTearDown(other.close);
-    other.serve('/subs/Tenet.2020.srt', 'subtitle');
+    other.serve('/subs/Tenet.2020.srt', _srt);
     serveBytes(server, '/films/Tenet.2020.mkv', film);
-    server.serve('/films/Tenet.2020.en.srt', 'subtitle');
+    server.serve('/films/Tenet.2020.en.srt', _srt);
     final download = store.add(
       DownloadRequest(
         url: '${server.url('/films/Tenet.2020.mkv')}',
@@ -374,6 +377,75 @@ void main() {
     expect(store.byId(download.id)!.subtitles.map((s) => s.state).toSet(), {
       DownloadSubtitleState.saved,
     });
+  });
+
+  test('what a server sends under a subtitle\'s name is kept only if it '
+      'starts as a subtitle file does', () async {
+    serveBytes(server, '/films/Tenet.2020.mkv', film);
+    server
+      ..serve('/films/Tenet.2020.srt', '# mpv EDL v0\n\\\\host\\share\\x\n')
+      ..serve('/films/Tenet.2020.en.srt', '#EXTM3U\nhttp://192.168.0.1/x\n')
+      ..serve('/films/Tenet.2020.bn.srt', _banglaSrt);
+    final download = add(
+      '/films/Tenet.2020.mkv',
+      subtitles: const [
+        '/films/Tenet.2020.srt',
+        '/films/Tenet.2020.en.srt',
+        '/films/Tenet.2020.bn.srt',
+      ],
+    );
+
+    expect(await fetch(download.id), FetchEnd.done);
+
+    expect(
+      store.byId(download.id)!.subtitles.map((subtitle) => subtitle.state),
+      [
+        DownloadSubtitleState.givenUp,
+        DownloadSubtitleState.givenUp,
+        DownloadSubtitleState.saved,
+      ],
+    );
+    expect(
+      {
+        for (final file in fileOf(download).parent.listSync())
+          file.path.split(Platform.pathSeparator).last,
+      },
+      {'Tenet.2020.mkv', 'Tenet.2020.bn.srt'},
+    );
+  });
+
+  test('a subtitle file is not written over one that lies there', () async {
+    serveBytes(server, '/films/Tenet.2020.mkv', film);
+    server.serve('/films/Tenet.2020.srt', _srt);
+    final download = add(
+      '/films/Tenet.2020.mkv',
+      subtitles: const ['/films/Tenet.2020.srt'],
+    );
+    final own = File(
+      store
+          .byId(download.id)!
+          .subtitlePath(
+            store.byId(download.id)!.subtitles.single,
+            separator: Platform.pathSeparator,
+          ),
+    );
+    own.parent.createSync(recursive: true);
+    own.writeAsStringSync('my own');
+
+    expect(await fetch(download.id), FetchEnd.done);
+
+    expect(own.readAsStringSync(), 'my own');
+    expect(
+      store.byId(download.id)!.subtitles.single.state,
+      DownloadSubtitleState.givenUp,
+    );
+    expect(
+      {
+        for (final file in fileOf(download).parent.listSync())
+          file.path.split(Platform.pathSeparator).last,
+      },
+      {'Tenet.2020.mkv', 'Tenet.2020.srt'},
+    );
   });
 
   test(
@@ -503,7 +575,7 @@ void main() {
       'removes its files, and its folder if nothing is left in it',
       () async {
         serveBytes(server, '/films/Tenet.2020.mkv', film);
-        server.serve('/films/Tenet.2020.srt', 'subtitle');
+        server.serve('/films/Tenet.2020.srt', _srt);
         final download = add(
           '/films/Tenet.2020.mkv',
           subtitles: const ['/films/Tenet.2020.srt'],

@@ -105,6 +105,29 @@ void main() {
     expect(seen.single.headers.value('x-emby-token'), 'abc');
   });
 
+  test('an answer that says it is packed and is not is a broken answer, '
+      'not an error nothing expects', () async {
+    routes['/packed'] = (request) => request.response
+      ..headers.set(HttpHeaders.contentEncodingHeader, 'gzip')
+      ..write('this is not gzip at all')
+      ..close();
+
+    await expectLater(
+      client.get(at('/packed')),
+      failsWith(SafeHttpFailure.network),
+    );
+  });
+
+  test('a redirect to a port that does not exist is refused', () async {
+    routes['/away'] = (request) =>
+        redirect(request, 'http://127.0.0.1:99999/hello');
+
+    await expectLater(
+      client.get(at('/away')),
+      failsWith(SafeHttpFailure.blockedRedirect),
+    );
+  });
+
   group('refuses, without contacting anyone,', () {
     test('a host that is not allowed', () async {
       final strict = SafeHttpClient(isAllowedHost: (host) => false);
@@ -124,6 +147,9 @@ void main() {
         'smb://127.0.0.1/share',
         'http://user:pass@127.0.0.1:${server.port}/hello',
         '/hello',
+        // A port that does not exist: `Uri` takes any number.
+        'http://127.0.0.1:99999/hello',
+        'http://127.0.0.1:0/hello',
       ]) {
         await expectLater(
           client.get(Uri.parse(url)),

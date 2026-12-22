@@ -1,8 +1,10 @@
 import 'dart:io';
 
+import 'package:dhara/core/file_head.dart';
 import 'package:dhara/features/downloads/download_names.dart';
 import 'package:dhara/features/downloads/video_signature.dart';
 import 'package:dhara/features/indexer/media_files.dart';
+import 'package:dhara/features/player/subtitle_file.dart';
 import 'package:flutter/foundation.dart' show visibleForTesting;
 
 /// A file of the downloads folder that [checkSavedVideo] found to be a
@@ -97,7 +99,7 @@ Future<SavedVideo> checkSavedVideo(
     if (!liesInside(realFolder, realPath)) {
       throw const SavedVideoError(SavedVideoProblem.outside);
     }
-    head = await _headOf(File(path));
+    head = await fileHead(File(path), videoSignatureBytes);
   } on FileSystemException {
     throw const SavedVideoError(SavedVideoProblem.unreadable);
   }
@@ -112,11 +114,18 @@ Future<SavedVideo> checkSavedVideo(
 /// A subtitle file of the downloads folder that [checkSavedSubtitle]
 /// passed. Only that check makes one.
 class SavedSubtitle {
-  const SavedSubtitle._(this.path, this.name);
+  const SavedSubtitle._(this.path, this.name, this.kind);
 
   /// For tests of what takes a saved subtitle file.
   @visibleForTesting
-  const SavedSubtitle.forTest(this.path, this.name);
+  const SavedSubtitle.forTest(
+    this.path,
+    this.name, [
+    this.kind = SubtitleKind.srt,
+  ]);
+
+  /// What it holds, which is what the player is told to read it as.
+  final SubtitleKind kind;
 
   /// Its whole path, as the player is given it.
   final String path;
@@ -125,17 +134,16 @@ class SavedSubtitle {
   final String name;
 }
 
-/// A subtitle file is a small text: nothing larger is handed to the
-/// player (the limit a download of one has, too).
-const maxSavedSubtitleBytes = 20 * 1024 * 1024;
-
 /// Looks at the subtitle file at [path] that was saved beside a video,
 /// before the player is given it; throws a [SavedVideoError] otherwise.
 ///
 /// Like a video it must lie inside [folder], also once every link is
 /// followed, and be a file and no link. Its name must have a subtitle's
 /// extension, and it must be neither empty nor larger than
-/// [maxSavedSubtitleBytes]. The player reads it as subtitles only.
+/// [maxSubtitleFileBytes] (the limit a download of one has, too). And it
+/// must start as a subtitle file does ([subtitleKindOf]): a server can
+/// send anything under a subtitle's name, and the player would follow a
+/// list. It is told to read the file as the kind found here.
 Future<SavedSubtitle> checkSavedSubtitle(
   String path, {
   required String folder,
@@ -164,21 +172,15 @@ Future<SavedSubtitle> checkSavedSubtitle(
       throw const SavedVideoError(SavedVideoProblem.outside);
     }
     final size = await File(path).length();
-    if (size == 0 || size > maxSavedSubtitleBytes) {
+    if (size == 0 || size > maxSubtitleFileBytes) {
       throw const SavedVideoError(SavedVideoProblem.unreadable);
     }
+    final kind = subtitleKindOf(await fileHead(File(path), subtitleHeadBytes));
+    if (kind == null) {
+      throw const SavedVideoError(SavedVideoProblem.unreadable);
+    }
+    return SavedSubtitle._(path, name, kind);
   } on FileSystemException {
     throw const SavedVideoError(SavedVideoProblem.unreadable);
-  }
-  return SavedSubtitle._(path, name);
-}
-
-/// The first bytes of [file], as many as [videoContainerOf] wants.
-Future<List<int>> _headOf(File file) async {
-  final opened = await file.open();
-  try {
-    return await opened.read(videoSignatureBytes);
-  } finally {
-    await opened.close();
   }
 }

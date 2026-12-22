@@ -1,9 +1,9 @@
 import 'dart:convert';
 
 import 'package:dhara/core/net/safe_http_client.dart';
+import 'package:dhara/features/sources/adapters/page_parser.dart';
 import 'package:dhara/features/sources/adapters/source_adapter.dart';
 import 'package:html/dom.dart';
-import 'package:html/parser.dart' as html;
 
 /// Whether [document] is a page of a FlixHub site: its navigation bar is
 /// on every page.
@@ -94,10 +94,9 @@ class FlixHubAdapter implements SourceAdapter {
       if (answer is! Map<String, dynamic> || cards is! String) {
         throw const SourceReadException('The list of films is not readable.');
       }
-      for (final card
-          in html
-              .parseFragment(cards)
-              .querySelectorAll('article[data-card-type="movie"]')) {
+      for (final card in (await parsePageFragment(
+        cards,
+      )).querySelectorAll('article[data-card-type="movie"]')) {
         final name = _nameIn(card, 'movie');
         final title = _titleOf(card);
         if (name == null || title == null || !seen.add(name)) continue;
@@ -122,7 +121,7 @@ class FlixHubAdapter implements SourceAdapter {
   }
 
   Future<List<RemoteEntry>> _shows() async {
-    final page = html.parse((await _get(_root.resolve('tv-shows'))).body);
+    final page = await parsePage((await _get(_root.resolve('tv-shows'))).body);
     final shows = <RemoteEntry>[];
     final seen = <String>{};
     for (final card in page.querySelectorAll(
@@ -146,7 +145,7 @@ class FlixHubAdapter implements SourceAdapter {
   }
 
   Future<List<RemoteEntry>> _episodes(String show) async {
-    final page = html.parse(
+    final page = await parsePage(
       (await _get(_root.resolve('watch/series/$show'))).body,
     );
     final heading = page.querySelector('h1.movie-title')?.text ?? '';

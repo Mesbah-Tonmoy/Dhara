@@ -143,6 +143,13 @@ class CopyProber {
           url: url,
           problem: 'The server did not answer in time.',
         ),
+        // An address the app itself asks nobody for is not handed to the
+        // player either.
+        SafeHttpFailure.blockedUrl => CopyProbe(
+          url: url,
+          blocked: true,
+          problem: 'This is not an address a video can be played from.',
+        ),
         _ => CopyProbe(url: url, problem: 'The server could not be reached.'),
       };
     } on Object {

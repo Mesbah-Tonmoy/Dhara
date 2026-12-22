@@ -6,6 +6,9 @@ import 'package:html/parser.dart' as html;
 
 import '../../../support/local_server.dart';
 
+List<RemoteEntry> parseH5aiListing(String page, Uri folder) =>
+    h5aiListingOf(html.parse(page), folder);
+
 List<RemoteEntry> _parse(String file, String folder) =>
     parseH5aiListing(fixture('listings/$file'), Uri.parse(folder));
 

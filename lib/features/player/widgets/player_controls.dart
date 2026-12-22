@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:dhara/core/settings/settings_controller.dart';
 import 'package:dhara/features/player/playback_info.dart';
 import 'package:dhara/features/player/playback_progress.dart';
+import 'package:dhara/features/player/player_reader.dart';
 import 'package:dhara/features/player/seek_math.dart';
 import 'package:dhara/features/player/subtitle_file.dart';
 import 'package:dhara/features/player/subtitle_place.dart';
@@ -18,6 +19,7 @@ class PlayerControls extends StatefulWidget {
   const PlayerControls({
     super.key,
     required this.player,
+    required this.reader,
     required this.settings,
     required this.mediaUrl,
     required this.title,
@@ -42,6 +44,9 @@ class PlayerControls extends StatefulWidget {
   });
 
   final Player player;
+
+  /// What gives the player a subtitle file of this PC.
+  final PlayerReader reader;
   final SettingsController settings;
 
   /// The video being played; a change means a new video was opened.
@@ -372,7 +377,8 @@ class _PlayerControlsState extends State<PlayerControls> {
   }
 
   /// Lets the user pick a subtitle file and loads it. The file is validated
-  /// first and only ever handed to the player as a subtitle.
+  /// first and only ever handed to the player as a subtitle, to be read as
+  /// the kind of subtitle file it was found to be.
   Future<void> _loadSubtitleFile() async {
     final XFile? picked;
     try {
@@ -390,10 +396,14 @@ class _PlayerControlsState extends State<PlayerControls> {
     try {
       final file = await checkSubtitleFile(picked.path);
       if (!mounted) return;
-      await widget.player.setSubtitleTrack(
-        SubtitleTrack.uri(file.path, title: file.name),
+      final added = await widget.reader.addSubtitleFile(
+        file.path,
+        file.kind,
+        title: file.name,
       );
-      _notify('Subtitles: ${file.name}');
+      _notify(
+        added ? 'Subtitles: ${file.name}' : 'Subtitle file could not be read',
+      );
     } on SubtitleFileError catch (error) {
       _notify(error.message);
     }

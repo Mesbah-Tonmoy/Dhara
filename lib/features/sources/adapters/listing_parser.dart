@@ -48,6 +48,9 @@ RemoteEntry? childEntry(Uri folder, String href) {
   if (target.scheme != folder.scheme ||
       target.host != folder.host ||
       target.port != folder.port ||
+      // A link may not bring a user name along: the address is kept, and
+      // would later be asked with it.
+      target.userInfo.isNotEmpty ||
       target.hasQuery ||
       target.hasFragment) {
     return null;
@@ -63,6 +66,9 @@ RemoteEntry? childEntry(Uri folder, String href) {
   }
   final name = path.last;
   if (name == '.' || name == '..') return null;
+  // No file system holds a longer name, and what is done with names
+  // later takes long with very long ones.
+  if (name.length > maxEntryNameLength) return null;
 
   return RemoteEntry(
     name: name,
@@ -112,8 +118,22 @@ int? parseListingSize(String text) {
     'g': 1024 * 1024 * 1024,
     't': 1024 * 1024 * 1024 * 1024,
   };
-  return (number * factors[match[2]!.toLowerCase()]!).round();
+  final bytes = number * factors[match[2]!.toLowerCase()]!;
+  // Hundreds of digits are a number too large to round, and no size.
+  return bytes.isFinite && bytes <= _maxListedSize ? bytes.round() : null;
 }
+
+/// No file is larger than this (2^53 bytes); what a page says beyond it
+/// is no size.
+const _maxListedSize = 9007199254740992.0;
+
+/// The longest name of a file or folder that is taken from a listing.
+const maxEntryNameLength = 255;
+
+/// A row of a listing has a handful of cells. One with more than this is
+/// no row of a listing, and looking through all its cells for every link
+/// in it would take long.
+const _maxCellsInRow = 16;
 
 final _sizePattern = RegExp(
   r'^(\d+(?:[.,]\d+)?)\s*([kmgt]?)(?:i?b)?$',
@@ -146,8 +166,9 @@ DateTime? parseListingDate(String text) {
 
 final _whitespace = RegExp(r'\s+');
 final _isoDate = RegExp(r'^(\d{4})-(\d{2})-(\d{2})[ T](\d{1,2}):(\d{2})');
-final _namedMonthDate =
-    RegExp(r'^(\d{1,2})-([A-Za-z]{3})-(\d{4}) (\d{1,2}):(\d{2})');
+final _namedMonthDate = RegExp(
+  r'^(\d{1,2})-([A-Za-z]{3})-(\d{4}) (\d{1,2}):(\d{2})',
+);
 final _usDate = RegExp(
   r'^(\d{1,2})/(\d{1,2})/(\d{4}) (\d{1,2}):(\d{2}) ?([AP]M)',
   caseSensitive: false,
@@ -184,6 +205,9 @@ typedef _Details = ({int? size, DateTime? modified});
 _Details _detailsOf(Element link, _SiblingPositions positions) {
   final row = _ancestor(link, 'tr');
   if (row != null) {
+    if (row.children.length > _maxCellsInRow) {
+      return (size: null, modified: null);
+    }
     int? size;
     DateTime? modified;
     for (final cell in row.children) {

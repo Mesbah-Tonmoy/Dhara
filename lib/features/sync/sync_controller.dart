@@ -330,6 +330,11 @@ class SyncController extends ChangeNotifier {
             // program reads half a file under the real one.
             final separator = Platform.pathSeparator;
             final part = File('$path$separator$ownName.tmp');
+            // A link under that name would send the bytes to wherever
+            // it points.
+            if (await FileSystemEntity.isLink(part.path)) {
+              await Link(part.path).delete();
+            }
             await part.writeAsBytes(written, flush: true);
             await part.rename('$path$separator$ownName');
           }
@@ -388,13 +393,19 @@ class SyncController extends ChangeNotifier {
       final name = entry.path.split(Platform.pathSeparator).last;
       final copy = syncDeviceOf(name);
       if (copy == null) continue;
-      final Uint8List bytes;
+      if (name != ownName && others.length >= maxSyncCopies) {
+        refused++;
+        continue;
+      }
+      final Uint8List? bytes;
       try {
-        if (await entry.length() > maxSyncFileBytes) {
+        // A plain file only: not a pipe or a device under such a name.
+        if ((await entry.stat()).type != FileSystemEntityType.file) continue;
+        bytes = await _upTo(entry, maxSyncFileBytes);
+        if (bytes == null) {
           if (copy != device) refused++;
           continue;
         }
-        bytes = await entry.readAsBytes();
       } on FileSystemException {
         // Held by the program that brings it over: next time.
         if (copy != device) refused++;
@@ -407,6 +418,16 @@ class SyncController extends ChangeNotifier {
       }
     }
     return (others: others, own: own, ownFile: null, refused: refused);
+  }
+
+  /// What [file] holds, or `null` if that is more than [max] bytes. No
+  /// more than that is read, also of a file that grows meanwhile.
+  static Future<Uint8List?> _upTo(File file, int max) async {
+    final bytes = BytesBuilder(copy: false);
+    await for (final piece in file.openRead(0, max + 1)) {
+      bytes.add(piece);
+    }
+    return bytes.length > max ? null : bytes.takeBytes();
   }
 
   /// What lies in the app's folder on [drive]. The listing holds sync
@@ -426,6 +447,10 @@ class SyncController extends ChangeNotifier {
       final copy = syncDeviceOf(file.name);
       if (copy == null) continue;
       if (file.name == ownName) ownFile = file;
+      if (file.name != ownName && others.length >= maxSyncCopies) {
+        refused++;
+        continue;
+      }
       final known = _onDrive[file.name];
       final bytes =
           known != null &&

@@ -142,6 +142,19 @@ void main() {
     expect(other.address, elsewhere);
   });
 
+  test('an address the app asks nobody for is blocked, so the player is '
+      'not given it either', () async {
+    for (final address in [
+      'file:///C:/Windows/win.ini',
+      'http://user:pw@127.0.0.1/video.mkv',
+      'http://127.0.0.1:99999/video.mkv',
+    ]) {
+      final probe = await prober().probeOne(Uri.parse(address));
+      expect(probe.ok, isFalse, reason: address);
+      expect(probe.blocked, isTrue, reason: address);
+    }
+  });
+
   test('a redirect to a host that is no source blocks the copy', () async {
     final elsewhere = server.url('/video.mkv').replace(host: 'localhost');
     server

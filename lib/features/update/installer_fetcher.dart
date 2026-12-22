@@ -163,14 +163,20 @@ class InstallerFetcher {
   }
 
   /// Removes what earlier fetches left in [folder]: installers and parts
-  /// of them, and nothing else that may lie there.
+  /// of them (and a link of such a name), and nothing else that may lie
+  /// there.
   Future<void> clear() async {
     try {
       if (!await folder.exists()) return;
       await for (final entry in folder.list(followLinks: false)) {
         final name = entry.path.split(Platform.pathSeparator).last;
-        if (entry is File && _ours.hasMatch(name)) {
+        if (!_ours.hasMatch(name)) continue;
+        if (entry is File) {
           await _remove(entry);
+        } else if (entry is Link) {
+          // A link under such a name: what is fetched next would be
+          // written to where it leads.
+          await entry.delete();
         }
       }
     } on FileSystemException {

@@ -261,6 +261,17 @@ void main() {
       expect(index.progressOf('films')!.state, CrawlState.complete);
     });
 
+    test('brings an index up to date whose crawl is said to lie in time '
+        'to come (a snapshot\'s word, or a clock that was wrong)', () async {
+      await index.start();
+      final requests = server.requests.length;
+      now = DateTime.now().subtract(const Duration(days: 2));
+
+      await index.updateIfStale();
+
+      expect(server.requests.length, greaterThan(requests));
+    });
+
     test('also crawls a source that was enabled since', () async {
       await index.start();
       await sources.setEnabled(['shows'], enabled: true);
@@ -274,6 +285,7 @@ void main() {
         'controller lives', () async {
       await index.start();
       final requests = server.requests.length;
+      now = DateTime.now();
 
       // Not stale yet: looking now finds nothing to do.
       index.keepFresh(every: const Duration(milliseconds: 40));

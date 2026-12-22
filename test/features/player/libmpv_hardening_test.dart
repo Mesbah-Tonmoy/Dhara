@@ -7,6 +7,7 @@ import 'dart:io';
 import 'package:dhara/features/downloads/download_names.dart';
 import 'package:dhara/features/downloads/saved_video.dart';
 import 'package:dhara/features/downloads/video_signature.dart';
+import 'package:dhara/features/player/player_reader.dart';
 import 'package:dhara/features/player/secure_player.dart';
 import 'package:dhara/features/player/subtitle_file.dart';
 import 'package:dhara/features/player/track_options.dart';
@@ -86,10 +87,9 @@ void main() {
     });
 
     test('every script mpv starts by itself is switched off', () async {
-      final switches = (await native.getProperty('options'))
-          .split(',')
-          .where(isScriptSwitch)
-          .toList();
+      final switches = (await native.getProperty(
+        'options',
+      )).split(',').where(isScriptSwitch).toList();
       expect(switches, contains('load-scripts'));
 
       await hardenPlayer(player);
@@ -112,8 +112,7 @@ void main() {
       final listening = logged.stream.log.listen((log) => lines.add(log.text));
       addTearDown(listening.cancel);
       final hasHook =
-          await (logged.platform! as NativePlayer).getProperty('ytdl') ==
-              'yes';
+          await (logged.platform! as NativePlayer).getProperty('ytdl') == 'yes';
 
       await hardenPlayer(logged);
       await Future<void>.delayed(const Duration(milliseconds: 300));
@@ -122,37 +121,37 @@ void main() {
         markTestSkipped('this libmpv is built without Lua: no hook in it');
         return;
       }
-      expect(
-        lines,
-        contains(contains('Unloading script @ytdl_hook.lua')),
-      );
+      expect(lines, contains(contains('Unloading script @ytdl_hook.lua')));
     });
 
     test('libmpv does not read user config files', () async {
       expect(await native.getProperty('config'), 'no');
     });
 
-    test('subtitles are drawn by libmpv and can be resized and delayed',
-        () async {
-      await hardenPlayer(player);
+    test(
+      'subtitles are drawn by libmpv and can be resized and delayed',
+      () async {
+        await hardenPlayer(player);
 
-      expect(await native.getProperty('sub-ass'), 'yes');
-      expect(await native.getProperty('sub-visibility'), 'yes');
+        expect(await native.getProperty('sub-ass'), 'yes');
+        expect(await native.getProperty('sub-visibility'), 'yes');
 
-      await native.setProperty('sub-ass-override', 'scale');
-      await native.setProperty('sub-scale', '1.50');
-      await native.setProperty('sub-delay', '-0.3');
-      expect(await native.getProperty('sub-ass-override'), 'scale');
-      expect(double.parse(await native.getProperty('sub-scale')), 1.5);
-      expect(double.parse(await native.getProperty('sub-delay')), -0.3);
-    });
+        await native.setProperty('sub-ass-override', 'scale');
+        await native.setProperty('sub-scale', '1.50');
+        await native.setProperty('sub-delay', '-0.3');
+        expect(await native.getProperty('sub-ass-override'), 'scale');
+        expect(double.parse(await native.getProperty('sub-scale')), 1.5);
+        expect(double.parse(await native.getProperty('sub-delay')), -0.3);
+      },
+    );
 
     test(
       'resuming: load paused, seek, then play continues from there',
       () async {
         await hardenPlayer(player);
-        final loaded =
-            player.stream.duration.firstWhere((d) => d > Duration.zero);
+        final loaded = player.stream.duration.firstWhere(
+          (d) => d > Duration.zero,
+        );
         await player.open(Media(_sampleVideo.path), play: false);
         await loaded;
         await player.seek(const Duration(seconds: 5));
@@ -183,12 +182,17 @@ void main() {
         await player.open(Media(_sampleVideo.path), play: false);
         await player.stream.duration.firstWhere((d) => d > Duration.zero);
         final file = await checkSubtitleFile(srt.path);
-        await player.setSubtitleTrack(
-          SubtitleTrack.uri(file.path, title: file.name),
+        expect(
+          await PlayerReader(
+            player,
+          ).addSubtitleFile(file.path, file.kind, title: file.name),
+          isTrue,
         );
-        await player.stream.tracks.firstWhere(
-          (tracks) => tracks.subtitle.any((t) => t.title == 'sample.srt'),
-        );
+        bool listed(Tracks tracks) =>
+            tracks.subtitle.any((t) => t.title == 'sample.srt');
+        if (!listed(player.state.tracks)) {
+          await player.stream.tracks.firstWhere(listed);
+        }
 
         final options = subtitleOptions(player.state.tracks.subtitle);
         expect(options.map((o) => o.label), ['Off', 'sample.srt · SRT']);
@@ -293,9 +297,9 @@ void main() {
 
       tearDown(() => downloads.deleteSync(recursive: true));
 
-      File save(String name, List<int> bytes) => File(
-        '${downloads.path}${Platform.pathSeparator}$name',
-      )..writeAsBytesSync(bytes);
+      File save(String name, List<int> bytes) =>
+          File('${downloads.path}${Platform.pathSeparator}$name')
+            ..writeAsBytesSync(bytes);
 
       /// Opens [path] with the player set to [options] first, and says
       /// how long what it opened is: nothing if it opened nothing.
@@ -310,10 +314,10 @@ void main() {
           (d) => d > Duration.zero,
         );
         await player.open(Media(path), play: false);
-        final duration = await Future.any([loaded, refused]).timeout(
-          const Duration(seconds: 4),
-          onTimeout: () => Duration.zero,
-        );
+        final duration = await Future.any([
+          loaded,
+          refused,
+        ]).timeout(const Duration(seconds: 4), onTimeout: () => Duration.zero);
         await player.stop();
         return duration;
       }
@@ -490,9 +494,8 @@ void main() {
             folder: downloads.path,
           );
 
-          for (final option in video.container.mpvOptions.entries) {
-            await native.setProperty(option.key, option.value);
-          }
+          final reader = PlayerReader(player);
+          expect(await reader.readVideosAs(video.container.mpvOptions), isTrue);
           final loaded = player.stream.duration.firstWhere(
             (d) => d > Duration.zero,
           );
@@ -504,13 +507,16 @@ void main() {
           final shown = await native.getProperty('sid');
 
           // Offered: it is there, and what is shown stays as it was.
-          await native.command([
-            'sub-add',
-            english.path,
-            'auto',
-            english.name,
-            'en',
-          ]);
+          expect(
+            await reader.addSubtitleFile(
+              english.path,
+              english.kind,
+              title: english.name,
+              language: 'en',
+              select: false,
+            ),
+            isTrue,
+          );
           expect(
             int.parse(await native.getProperty('track-list/count')),
             before + 1,
@@ -518,13 +524,25 @@ void main() {
           expect(await native.getProperty('sid'), shown);
 
           // Asked for: it is the one shown.
-          await native.command([
-            'sub-add',
-            bangla.path,
-            'select',
-            bangla.name,
-            'bn',
-          ]);
+          expect(
+            await reader.addSubtitleFile(
+              bangla.path,
+              bangla.kind,
+              title: bangla.name,
+              language: 'bn',
+            ),
+            isTrue,
+          );
+          // Not while another video is on its way.
+          expect(
+            await reader.addSubtitleFile(
+              bangla.path,
+              bangla.kind,
+              title: bangla.name,
+              stillWanted: () => false,
+            ),
+            isFalse,
+          );
           expect(
             int.parse(await native.getProperty('track-list/count')),
             before + 2,
@@ -550,6 +568,107 @@ void main() {
         },
         skip: _sampleVideo.existsSync() ? false : 'no sample video on this PC',
         timeout: const Timeout(Duration(seconds: 60)),
+      );
+
+      test(
+        'a list saved under a subtitle\'s name is refused by the check, '
+        'and not followed by a player told what to read; a real subtitle '
+        'file is read beside a video of either reader',
+        () async {
+          await hardenPlayer(player);
+          final server = await LocalServer.start();
+          addTearDown(server.close);
+          server.serve('/far.srt', '1\n00:00:00,000 --> 00:00:05,000\nFar\n');
+          final list = '# mpv EDL v0\n${server.url('/far.srt')}\n';
+          const text = '1\n00:00:00,000 --> 00:00:05,000\nHello\n';
+
+          for (final (sample, name) in [
+            (_sampleVideo, 'film.mkv'),
+            if (_sampleMp4.existsSync()) (_sampleMp4, 'clip.mp4'),
+          ]) {
+            final video = await checkSavedVideo(
+              save(name, sample.readAsBytesSync()).path,
+              folder: downloads.path,
+            );
+            final reader = PlayerReader(player);
+            expect(
+              await reader.readVideosAs(video.container.mpvOptions),
+              isTrue,
+            );
+            final loaded = player.stream.duration.firstWhere(
+              (d) => d > Duration.zero,
+            );
+            await player.open(Media(video.path), play: false);
+            await loaded.timeout(const Duration(seconds: 10));
+            Future<int> tracks() async =>
+                int.parse(await native.getProperty('track-list/count'));
+            final before = await tracks();
+
+            // A real one is read, whatever the video is read as.
+            final real = await checkSavedSubtitle(
+              save('$name.en.srt', text.codeUnits).path,
+              folder: downloads.path,
+            );
+            expect(
+              await reader.addSubtitleFile(
+                real.path,
+                real.kind,
+                title: real.name,
+              ),
+              isTrue,
+              reason: name,
+            );
+            expect(await tracks(), before + 1, reason: name);
+            // And the player reads the video as before.
+            for (final option in video.container.mpvOptions.entries) {
+              expect(
+                await native.getProperty(option.key),
+                option.value,
+                reason: '${option.key} after a subtitle file, $name',
+              );
+            }
+            expect(await native.getProperty('sub-demuxer'), '');
+
+            // The list: the check refuses it.
+            final fake = save('$name.bn.srt', list.codeUnits);
+            await expectLater(
+              checkSavedSubtitle(fake.path, folder: downloads.path),
+              throwsA(isA<SavedVideoError>()),
+            );
+            // And were it handed over all the same, as any kind:
+            for (final kind in SubtitleKind.values) {
+              await reader.addSubtitleFile(
+                fake.path,
+                kind,
+                title: 'fake',
+                select: false,
+              );
+            }
+            await Future<void>.delayed(const Duration(milliseconds: 500));
+            expect(server.requests, isEmpty, reason: name);
+            await player.stop();
+          }
+
+          // Left to itself the player follows it, to an address of the
+          // list's choosing: what stops it above is the app, not mpv.
+          await native.setProperty('demuxer', '');
+          await native.setProperty('demuxer-lavf-format', '');
+          final loaded = player.stream.duration.firstWhere(
+            (d) => d > Duration.zero,
+          );
+          await player.open(Media(_sampleVideo.path), play: false);
+          await loaded.timeout(const Duration(seconds: 10));
+          await native.command([
+            'sub-add',
+            save('left.srt', list.codeUnits).path,
+            'auto',
+          ]);
+          await Future<void>.delayed(const Duration(milliseconds: 500));
+          expect(server.requests, isNotEmpty);
+          await player.stop();
+        },
+        skip: _sampleVideo.existsSync() ? false : 'no sample video on this PC',
+        timeout: const Timeout(Duration(seconds: 120)),
       );
     });
   }, skip: libmpv == null ? 'libmpv-2.dll not built yet' : false);

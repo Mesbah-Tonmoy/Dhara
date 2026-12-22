@@ -11,6 +11,7 @@ import 'package:dhara/features/playback/copy_probe.dart';
 import 'package:dhara/features/playback/media_sessions.dart';
 import 'package:dhara/features/playback/smart_start.dart';
 import 'package:dhara/features/player/playback_progress.dart';
+import 'package:dhara/features/player/player_reader.dart';
 import 'package:dhara/features/player/player_tuning.dart';
 import 'package:dhara/features/player/resume_store.dart';
 import 'package:dhara/features/player/secure_player.dart';
@@ -108,7 +109,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
 
   // What the player is set to read a video as: whatever it finds it to
   // be (an address), or the one container a saved file is.
-  Map<String, String> _reader = anyContainerMpvOptions;
+  late final PlayerReader _reader = PlayerReader(_player);
 
   /// What is asking the servers for the current video, while it does.
   CopyProber? _asking;
@@ -380,7 +381,8 @@ class _PlayerScreenState extends State<PlayerScreen> {
       if (!mounted || opening != _opening) return;
       final saved = found.copy;
       // Opened only once the player is set to read it as what it is.
-      if (saved != null && await _readAs(saved.video.container.mpvOptions)) {
+      if (saved != null &&
+          await _reader.readVideosAs(saved.video.container.mpvOptions)) {
         if (!mounted || opening != _opening) return;
         await _openSaved(
           saved,
@@ -532,9 +534,18 @@ class _PlayerScreenState extends State<PlayerScreen> {
     });
     // After a saved file the player is left to find out by itself again
     // what it is given.
-    if (!identical(_reader, anyContainerMpvOptions)) {
-      await _readAs(anyContainerMpvOptions);
+    if (!_reader.readsAnyVideo) {
+      await _reader.readVideosAs(anyContainerMpvOptions);
       if (!mounted || opening != _opening) return;
+    }
+    // Only a plain web address is handed to the player: what the app's
+    // own client would ask nobody for, the player is not given either.
+    final address = parseMediaUrl('${choice.address}');
+    if (address == null || address.userInfo.isNotEmpty) {
+      setState(() {
+        _error = 'This is not an address a video can be played from.';
+      });
+      return;
     }
     // Resume positions and titles stay tied to the copy that was chosen;
     // only the player is pointed at where it leads.
@@ -576,22 +587,6 @@ class _PlayerScreenState extends State<PlayerScreen> {
         candidates.any(
           (copy) => downloads.byUrl('${copy.url}')?.state == DownloadState.done,
         );
-  }
-
-  /// Sets what the player reads the next video as, and reads it back.
-  /// Returns whether the player is set so now: a saved file is not opened
-  /// otherwise.
-  Future<bool> _readAs(Map<String, String> options) async {
-    final native = _player.platform;
-    if (native is! NativePlayer) return false;
-    for (final option in options.entries) {
-      await native.setProperty(option.key, option.value);
-    }
-    for (final option in options.entries) {
-      if (await native.getProperty(option.key) != option.value) return false;
-    }
-    _reader = options;
-    return true;
   }
 
   /// Plays the current video from its file on the disk: [saved], which
@@ -647,14 +642,16 @@ class _PlayerScreenState extends State<PlayerScreen> {
               SettingsScope.read(context).subtitleLanguage.codes,
             );
       for (final (index, subtitle) in saved.subtitles.indexed) {
-        // A path the check passed, read as subtitles and nothing else.
-        await native.command([
-          'sub-add',
+        // A path the check passed, read as the kind of subtitle file the
+        // check found it to be and as nothing else.
+        await _reader.addSubtitleFile(
           subtitle.path,
-          index == start ? 'select' : 'auto',
-          subtitle.name,
-          ?subtitleLanguageOf(subtitle.name),
-        ]);
+          subtitle.kind,
+          title: subtitle.name,
+          language: subtitleLanguageOf(subtitle.name),
+          select: index == start,
+          stillWanted: () => mounted && opening == _opening,
+        );
       }
       if (!mounted || opening != _opening) return;
     }
@@ -876,6 +873,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
           ),
           PlayerControls(
             player: _player,
+            reader: _reader,
             settings: SettingsScope.read(context),
             mediaUrl: _url,
             title: _titleAt(_index),

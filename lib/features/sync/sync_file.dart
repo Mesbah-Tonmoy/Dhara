@@ -146,9 +146,15 @@ String? syncDeviceOf(String fileName) => RegExp(
 bool isSyncDevice(String device) =>
     RegExp(r'^[a-z0-9-]{8,64}$').hasMatch(device);
 
-/// The most a sync file may be: as it lies in the folder, and unpacked.
+/// The most a sync file may be: as it lies in the folder, and unpacked
+/// (the most rows a file may hold come to less than that).
 const maxSyncFileBytes = 16 * 1024 * 1024;
-const maxSyncUnpackedBytes = 96 * 1024 * 1024;
+const maxSyncUnpackedBytes = 32 * 1024 * 1024;
+
+/// The most other copies whose files are read from one place in one sync.
+/// Nobody has that many PCs; files beyond it are counted and not read, so
+/// that a folder full of them does not fill the memory.
+const maxSyncCopies = 32;
 
 /// The most rows of one kind that are taken from a file. A copy keeps
 /// 5,000 watched videos; what was removed is kept besides, for a while.

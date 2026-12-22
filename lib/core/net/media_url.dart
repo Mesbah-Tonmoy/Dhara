@@ -18,8 +18,14 @@ Uri? parseMediaUrl(String input) {
   if (uri == null) return null;
   if (!allowedUrlSchemes.contains(uri.scheme)) return null;
   if (uri.host.isEmpty) return null;
+  if (!hasUsablePort(uri)) return null;
   return uri;
 }
+
+/// Whether [url] names no port, or one that exists. `Uri` takes any
+/// number, and asking such an address fails in a way nothing expects.
+bool hasUsablePort(Uri url) =>
+    !url.hasPort || (url.port > 0 && url.port <= 65535);
 
 /// Result of [parseMediaUrls]: the URLs in order, or the 1-based number of
 /// the first line that is not a valid media URL.

@@ -6,10 +6,10 @@ import 'package:dhara/features/sources/adapters/emby_adapter.dart';
 import 'package:dhara/features/sources/adapters/flixhub_adapter.dart';
 import 'package:dhara/features/sources/adapters/h5ai_adapter.dart';
 import 'package:dhara/features/sources/adapters/khulnaplex_adapter.dart';
+import 'package:dhara/features/sources/adapters/page_parser.dart';
 import 'package:dhara/features/sources/adapters/source_adapter.dart';
 import 'package:dhara/features/sources/portal_links.dart';
 import 'package:dhara/features/sources/source.dart';
-import 'package:html/parser.dart' as html;
 
 /// What testing one base URL of a source found.
 class UrlTestResult {
@@ -160,9 +160,14 @@ class SourceTester {
 
     results = StreamController(
       onListen: () async {
-        await Future.wait([for (var i = 0; i < concurrency; i++) worker()]);
-        client.close();
-        if (!cancelled) await results.close();
+        try {
+          await Future.wait([for (var i = 0; i < concurrency; i++) worker()]);
+        } finally {
+          // Whatever went wrong, the run ends: whoever waits for it would
+          // otherwise wait for ever.
+          client.close();
+          if (!cancelled) await results.close();
+        }
       },
       onCancel: () {
         cancelled = true;
@@ -198,11 +203,19 @@ class SourceTester {
         }.contains(error.failure),
         problem: error.message,
       );
+    } on Object {
+      // An answer the client itself trips over is no answer.
+      return UrlTestResult(
+        url: url,
+        reachable: false,
+        problem: 'The answer could not be read.',
+      );
     }
 
     final serverHeader = page.header('server');
-    var software =
-        serverHeader == null ? null : cleanServerText(serverHeader, 60);
+    var software = serverHeader == null
+        ? null
+        : cleanServerText(serverHeader, 60);
     SourceType? type;
     var entries = const <RemoteEntry>[];
     List<String>? sample;
@@ -212,18 +225,19 @@ class SourceTester {
       if (!page.isOk) {
         throw SourceReadException('The server answered ${page.statusCode}.');
       }
-      final document = html.parse(page.body);
+      final document = await parsePage(page.body);
       if (isH5ai(document)) {
         type = SourceType.h5ai;
-        entries = parseH5aiListing(page.body, page.url);
+        entries = h5aiListingOf(document, page.url);
       } else if (isDirectoryListing(document)) {
         type = SourceType.directoryListing;
-        entries = parseDirectoryListing(page.body, page.url);
+        entries = directoryListingOf(document, page.url);
       } else if (isFlixHub(document)) {
         type = SourceType.flixHub;
-        entries = await FlixHubAdapter(client, baseUrl: page.url).list(
-          page.url.resolve('/'),
-        );
+        entries = await FlixHubAdapter(
+          client,
+          baseUrl: page.url,
+        ).list(page.url.resolve('/'));
       } else if (isKhulnaplex(document)) {
         type = SourceType.khulnaplex;
         entries = await KhulnaplexAdapter(client, baseUrl: url).list(url);
@@ -250,8 +264,9 @@ class SourceTester {
     } on SafeHttpException catch (error) {
       // A follow-up request failed; the server itself did answer.
       problem = error.message;
-    } on Exception {
-      // Whatever else a strange answer trips over must not end the run.
+    } on Object {
+      // Whatever else a strange answer trips over must not end the run:
+      // also what is no exception, like a page nested too deep to walk.
       problem = 'The answer could not be read.';
     }
 

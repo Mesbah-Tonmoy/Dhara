@@ -130,7 +130,9 @@ class SafeHttpResponse {
 ///   to a different host, nor from an https address down to plain http.
 /// - Every request has a total time limit and a body size limit. The size
 ///   limit counts decompressed bytes.
-/// - No cookies are kept and no proxy settings are read.
+/// - No cookies are kept and no proxy is used: dart:io would take one from
+///   the environment (`HTTP_PROXY`, `HTTPS_PROXY`), and every request, with
+///   its headers, would go through it.
 class SafeHttpClient {
   SafeHttpClient({
     required bool Function(String host) isAllowedHost,
@@ -139,6 +141,7 @@ class SafeHttpClient {
     this.maxRedirects = 5,
   })  : _isAllowedHost = isAllowedHost,
         _inner = HttpClient()
+          ..findProxy = null
           ..userAgent = 'Dhara'
           ..connectionTimeout = const Duration(seconds: 8)
           ..idleTimeout = const Duration(seconds: 15);
@@ -474,6 +477,9 @@ class SafeHttpClient {
       throw _networkError(url, 'failed the TLS (https) check');
     } on HttpException {
       throw _networkError(url, 'sent a broken answer');
+    } on FormatException {
+      // A body that says it is packed and is not.
+      throw _networkError(url, 'sent a broken answer');
     }
   }
 
@@ -702,7 +708,8 @@ class SafeHttpClient {
   static bool _isWebUrl(Uri url) =>
       allowedUrlSchemes.contains(url.scheme) &&
       url.host.isNotEmpty &&
-      url.userInfo.isEmpty;
+      url.userInfo.isEmpty &&
+      hasUsablePort(url);
 
   static SafeHttpException _blockedRedirect(Uri first) => SafeHttpException(
         SafeHttpFailure.blockedRedirect,

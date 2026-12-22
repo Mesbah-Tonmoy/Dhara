@@ -1,8 +1,8 @@
 import 'package:dhara/core/net/safe_http_client.dart';
 import 'package:dhara/features/indexer/media_files.dart';
+import 'package:dhara/features/sources/adapters/page_parser.dart';
 import 'package:dhara/features/sources/adapters/source_adapter.dart';
 import 'package:html/dom.dart';
-import 'package:html/parser.dart' as html;
 
 /// Whether [document] is a page of a Khulnaplex site: its menu leads to
 /// `movies.php` and `series.php`, and it runs the site's one script.
@@ -212,7 +212,7 @@ class KhulnaplexAdapter implements SourceAdapter {
         'The server sent a different page than the one asked for.',
       );
     }
-    return html.parse(response.body);
+    return parsePage(response.body);
   }
 
   /// Where the video of a film's or an episode's page lies, if the page

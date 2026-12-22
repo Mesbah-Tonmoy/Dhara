@@ -224,6 +224,15 @@ class IndexStore {
         return source;
       });
 
+  /// How many videos of [source] the index holds.
+  int fileCount(int source) =>
+      _db.select(
+            'SELECT count(*) AS n FROM files f '
+            'JOIN folders d ON d.id = f.folder WHERE d.source = ?',
+            [source],
+          ).single['n']
+          as int;
+
   /// How many folders of [source] the index holds.
   int folderCount(int source) =>
       _db.select('SELECT count(*) AS n FROM folders WHERE source = ?', [
@@ -256,12 +265,13 @@ class IndexStore {
   /// and the server reports the same change date as last time.
   ///
   /// Folders deeper than [maxDepth] are left out, and at most
-  /// [folderBudget] new ones are added.
+  /// [folderBudget] new ones and [fileBudget] new videos are added.
   ListingChanges saveListing(
     PendingFolder folder,
     FolderListing listing, {
     required int maxDepth,
     required int folderBudget,
+    int? fileBudget,
   }) => _library.transaction(() {
     // Gone meanwhile: its parent was read again, or its source removed.
     final self = _db.select('SELECT source FROM folders WHERE id = ?', [
@@ -275,7 +285,11 @@ class IndexStore {
       folder.depth < maxDepth ? listing.folders : const [],
       folderBudget,
     );
-    final (filesAdded, filesRemoved) = _saveVideos(folder, listing.videos);
+    final (filesAdded, filesRemoved) = _saveVideos(
+      folder,
+      listing.videos,
+      fileBudget,
+    );
     _db.execute(
       'UPDATE folders SET state = 1, leaf = ?, listed_at = ? WHERE id = ?',
       [if (listing.folders.isEmpty) 1 else 0, _now, folder.id],
@@ -356,7 +370,11 @@ class IndexStore {
   }
 
   /// Returns how many files were added and how many removed.
-  (int, int) _saveVideos(PendingFolder folder, List<IndexedVideo> videos) {
+  (int, int) _saveVideos(
+    PendingFolder folder,
+    List<IndexedVideo> videos,
+    int? budget,
+  ) {
     final known = {
       for (final row in _db.select(
         // By its whole address, as the listing gives it.
@@ -407,6 +425,7 @@ class IndexStore {
         continue;
       }
       if (old == null) {
+        if (budget != null && added >= budget) continue;
         added++;
       } else {
         // Renamed in place: the search index holds the old name, so the

@@ -135,7 +135,10 @@ class IndexController extends ChangeNotifier {
     final now = _clock();
     final stale = crawlableSources.any((source) {
       final finished = _stats[source.id]?.crawlFinishedAt;
-      return finished == null || now.difference(finished) > updateAfter;
+      // Also a time that far ahead (a snapshot's, or one written with a
+      // wrong clock): it would keep the source from ever being crawled
+      // again.
+      return finished == null || now.difference(finished).abs() > updateAfter;
     });
     if (stale) await start();
   }

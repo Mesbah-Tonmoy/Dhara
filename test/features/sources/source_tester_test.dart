@@ -122,6 +122,52 @@ void main() {
     });
   });
 
+  group('a run ends, whatever a server sends:', () {
+    test('an answer that says it is packed and is not', () async {
+      server.routes['/packed/'] = (request) async {
+        request.response
+          ..headers.set(HttpHeaders.contentEncodingHeader, 'gzip')
+          ..write('this is not gzip at all');
+        await request.response.close();
+      };
+
+      final result = await testUrl('/packed/');
+
+      expect(result.readable, isFalse);
+      expect(result.problem, isNotNull);
+    });
+
+    test('a listing with a size of hundreds of digits', () async {
+      server.serve(
+        '/huge/',
+        '<html><head><title>Index of /huge/</title></head><body><pre>'
+            '<a href="../">../</a>\n'
+            '<a href="film.mkv">film.mkv</a>  01-Jan-2026 10:00  '
+            '${'9' * 400}\n'
+            '</pre></body></html>',
+      );
+
+      final result = await testUrl('/huge/');
+
+      expect(result.detectedType, SourceType.directoryListing);
+      expect(result.entryCount, 1);
+    });
+
+    test('a page nested deeper than can be walked', () async {
+      server.serve(
+        '/deep/',
+        '<html><head><title>Index of /deep/</title></head><body>'
+            '${'<div>' * 9000}<a href="film.mkv">film.mkv</a>',
+      );
+
+      final result = await testUrl('/deep/');
+
+      // Read or given up on: either way it is an answer, and the run is
+      // over.
+      expect(result.reachable, isTrue);
+    });
+  });
+
   group('reports what is wrong', () {
     test('a server that answers with an error', () async {
       server.serve('/private/', 'Forbidden', status: 403);

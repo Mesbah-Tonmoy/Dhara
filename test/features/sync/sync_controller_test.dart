@@ -505,6 +505,50 @@ void main() {
       expect(files(), hasLength(6));
     });
 
+    test('of a folder full of copies\' files, so many are read and the '
+        'rest counted', () async {
+      for (var n = 0; n < maxSyncCopies + 3; n++) {
+        final device =
+            'dhara-${(0x1000 + n).toRadixString(16).padLeft(16, '0')}';
+        File(inFolder(syncFileName(device))).writeAsBytesSync(
+          writeSyncFile(SyncFile(device: device, writtenAt: 1764000000000)),
+        );
+      }
+
+      await a.use();
+
+      expect(a.sync.problem, isNull);
+      expect(a.sync.otherCopies, maxSyncCopies);
+      expect(a.sync.refused, 3);
+    });
+
+    test('a link under the name its file is written under first is taken '
+        'away, not written through', () async {
+      await a.use();
+      final own = folder.listSync().whereType<File>().single.path;
+      final target = File(inFolder('notes.txt'))..writeAsStringSync('mine');
+      try {
+        Link('$own.tmp').createSync(target.path);
+      } on FileSystemException {
+        // This PC lets this user make no links: nothing to try.
+        return;
+      }
+
+      a.watch(_film);
+      await a.sync.syncNow();
+
+      expect(a.sync.problem, isNull);
+      expect(target.readAsStringSync(), 'mine');
+      expect(FileSystemEntity.isLinkSync('$own.tmp'), isFalse);
+      expect(
+        readSyncFile(
+          File(own).readAsBytesSync(),
+          isOnSource: (url) => true,
+        ).file,
+        isNotNull,
+      );
+    });
+
     test(
       'a file that only looks like a copy\'s is counted, not taken',
       () async {

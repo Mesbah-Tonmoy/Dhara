@@ -5,6 +5,7 @@ import 'package:dhara/features/downloads/download_store.dart';
 import 'package:dhara/features/downloads/saved_copy.dart';
 import 'package:dhara/features/downloads/saved_video.dart';
 import 'package:dhara/features/downloads/video_signature.dart';
+import 'package:dhara/features/player/subtitle_file.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 /// How a Matroska file starts, with something after it.
@@ -185,11 +186,45 @@ void main() {
     String inDownloads(String name) =>
         '${downloads.path}${Platform.pathSeparator}$name';
 
-    test('is taken with its path and its name', () async {
-      final file = write(inDownloads('film.en.srt'), 'text'.codeUnits);
+    test('is taken with its path, its name and what it holds', () async {
+      final file = write(
+        inDownloads('film.en.srt'),
+        '1\n00:00:01,000 --> 00:00:02,000\nHello\n'.codeUnits,
+      );
       final saved = await checkSavedSubtitle(file.path, folder: downloads.path);
       expect(saved.path, file.path);
       expect(saved.name, 'film.en.srt');
+      expect(saved.kind, SubtitleKind.srt);
+
+      // What it holds counts, not what its name says.
+      final styled = write(
+        inDownloads('film.bn.srt'),
+        '[Script Info]\nTitle: x\n'.codeUnits,
+      );
+      expect(
+        (await checkSavedSubtitle(styled.path, folder: downloads.path)).kind,
+        SubtitleKind.ass,
+      );
+    });
+
+    test('is refused if it does not start as a subtitle file does: a '
+        'server can send a list under such a name, and the player would '
+        'follow it', () async {
+      for (final (name, text) in const [
+        ('edl.srt', '# mpv EDL v0\n\\\\host\\share\\x.srt\n'),
+        ('m3u.srt', '#EXTM3U\nhttp://192.168.0.1/x\n'),
+        ('cue.srt', 'FILE "C:\\x.wav" WAVE\nTRACK 01 AUDIO\n'),
+        ('pls.ass', '[playlist]\nFile1=http://192.168.0.1/x\n'),
+        ('zip.vtt', 'PK\u0003\u0004 and so on'),
+        ('text.srt', 'text'),
+      ]) {
+        final file = write(inDownloads(name), text.codeUnits);
+        await expectLater(
+          checkSavedSubtitle(file.path, folder: downloads.path),
+          refusedAs(SavedVideoProblem.unreadable),
+          reason: name,
+        );
+      }
     });
 
     test('is refused outside the downloads folder', () async {
@@ -238,7 +273,7 @@ void main() {
       );
       final large =
           File(inDownloads('large.srt')).openSync(mode: FileMode.write)
-            ..setPositionSync(maxSavedSubtitleBytes)
+            ..setPositionSync(maxSubtitleFileBytes)
             ..writeByteSync(0)
             ..closeSync();
       expect(large.path, isNotEmpty);

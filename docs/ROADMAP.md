@@ -733,6 +733,56 @@ Done:
   now. The brief's line for Privacy got the comma it lacked, with the
   user's word.
 
+### 10. The audit of 2026-12-23
+
+Asked for by the user before the app is built for macOS and Linux: read
+the whole code for holes, take out what is not needed, then commit.
+
+- **Done.** Three readers, one part of the code each, and a search for
+  code nothing uses. What they claimed was tried before it was changed;
+  two claims about mpv were tried with the libmpv the app ships. The
+  findings are 15 to 31 of `docs/security-review.md`. The ones that
+  weigh most:
+  - A subtitle file of this PC was handed to the player on its name
+    alone, and a list under a `.srt` name was followed to another host
+    or path. Now it is looked at first and read as the kind it is. The
+    same change mends a fault nobody had seen: beside a saved MP4, AVI or
+    TS a subtitle file was never loaded.
+  - A page made for it could keep the server test or the crawl busy for
+    minutes, and four kinds of answer ended a server test without its
+    ever finishing (so the first start stayed on "testing"). Pages are
+    now parsed in an isolate with ten seconds to do it, and a run always
+    ends.
+  - Files in the sync folder were read whatever their size and number.
+- **Taken out** as used by nothing but tests, or not at all:
+  `savedSubtitleName`, `TitlePage.isMatched`,
+  `UpdateController.canFetchInstaller`, the two `maybeRead` of the
+  update and first-start scopes, `DownloadStore.byUrls`,
+  `MediaServerInfo.name`, the second copy of the 20 MB limit for
+  subtitle files and of the function that reads a file's first bytes.
+- **Left as they are, on purpose:** `Download.partPath` (tests find the
+  `.part` file with it), `EpisodesController.showsDone`/`showsToDo`
+  (reported by the isolate, shown nowhere yet), `ResumeFrom.start` and
+  `SnapshotFetched.bytes` (tests), the `sources` parameter of
+  `canPlayCopy` (unused, fourteen callers), `UrlTestResult.software`,
+  `SourceIndexStats.failedFolders` and `crawlStartedAt`, the user-name
+  and password of `EmbyAdapter` (nothing passes them), and helpers that
+  exist twice in the FlixHub and Khulnaplex adapters and four times as
+  `_placeholders`.
+- **Open, the user's to decide:**
+  - Finding 13 has a cure now (tell the player the container of a video
+    played from a server too, after the app read its first bytes). It
+    changes how every video is opened, so it wants an increment of its
+    own and a try on real servers.
+  - One made-up device id for all Emby and Jellyfin servers (finding 5)
+    could become one per server.
+  - The commits of the public repository carry the author's mail
+    address; `PC-Reset-Guide.md` and `momo-and-me/` lie untracked in
+    the folder and are in no ignore list, so `git add .` would publish
+    them.
+- **Not tried:** nothing of this ran against a real server; the checks
+  are the automated tests, among them the ones against the real libmpv.
+
 ## Later on 2026-11-21
 
 - **Corrections.** `index.circleftp.net` is not dead: its folder

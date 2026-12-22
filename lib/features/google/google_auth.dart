@@ -368,6 +368,8 @@ class GoogleAuth {
         url != null &&
         url.scheme == 'https' &&
         url.host == signInAddress.host &&
+        // That host also has pages that send a browser on elsewhere.
+        url.path == signInAddress.path &&
         url.userInfo.isEmpty &&
         !url.hasPort &&
         !url.hasFragment;

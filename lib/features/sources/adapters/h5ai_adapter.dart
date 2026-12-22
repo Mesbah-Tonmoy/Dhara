@@ -1,8 +1,8 @@
 import 'package:dhara/core/net/safe_http_client.dart';
 import 'package:dhara/features/sources/adapters/listing_parser.dart';
+import 'package:dhara/features/sources/adapters/page_parser.dart';
 import 'package:dhara/features/sources/adapters/source_adapter.dart';
 import 'package:html/dom.dart';
-import 'package:html/parser.dart' as html;
 
 /// Reads h5ai file indexes (DhakaFlix, CircleFTP and others).
 ///
@@ -17,16 +17,15 @@ class H5aiAdapter implements SourceAdapter {
   @override
   Future<List<RemoteEntry>> list(Uri folder) async {
     final page = await fetchFolderPage(_client, folder);
-    return parseH5aiListing(page.body, page.url);
+    return h5aiListingOf(await parsePage(page.body), page.url);
   }
 }
 
 /// The entries of an h5ai page fetched from [folder].
 ///
-/// Throws a [SourceReadException] if [pageHtml] is not an h5ai index or
+/// Throws a [SourceReadException] if [document] is not an h5ai index or
 /// has no plain table.
-List<RemoteEntry> parseH5aiListing(String pageHtml, Uri folder) {
-  final document = html.parse(pageHtml);
+List<RemoteEntry> h5aiListingOf(Document document, Uri folder) {
   if (!isH5ai(document)) {
     throw const SourceReadException('The page is not an h5ai index.');
   }

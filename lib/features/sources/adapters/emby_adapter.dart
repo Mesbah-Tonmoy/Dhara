@@ -8,7 +8,6 @@ import 'package:dhara/features/sources/source.dart';
 class MediaServerInfo {
   const MediaServerInfo({
     required this.type,
-    required this.name,
     required this.version,
   });
 
@@ -16,7 +15,6 @@ class MediaServerInfo {
   final SourceType type;
 
   /// Server-controlled text, shortened; show it through `Text` only.
-  final String name;
   final String version;
 }
 
@@ -39,10 +37,8 @@ Future<MediaServerInfo?> probeMediaServer(
   final product = json['ProductName'];
   final isJellyfin =
       product is String && product.toLowerCase().contains('jellyfin');
-  final name = json['ServerName'];
   return MediaServerInfo(
     type: isJellyfin ? SourceType.jellyfin : SourceType.emby,
-    name: name is String ? cleanServerText(name, 80) : '',
     version: cleanServerText(version, 20),
   );
 }
@@ -93,7 +89,14 @@ class EmbyAdapter implements SourceAdapter {
     final parentId = _parentIdOf(folder);
     final entries = <RemoteEntry>[];
     var start = 0;
-    while (entries.length < maxEntriesPerFolder) {
+    // The pages are counted, not only what was taken from them: a server
+    // whose items are all refused, and which says there are ever more,
+    // would otherwise be asked without end.
+    for (
+      var pages = 0;
+      pages < _maxPages && entries.length < maxEntriesPerFolder;
+      pages++
+    ) {
       final page = await _getJson(
         'Items',
         (session) => {
@@ -336,6 +339,9 @@ class _Session {
 }
 
 const _pageSize = 100;
+
+/// As many pages as a folder of the most entries that are taken has.
+const _maxPages = maxEntriesPerFolder ~/ _pageSize;
 const _smallAnswer = 256 * 1024;
 
 // Ids and tokens end up in URLs and headers, so only harmless characters.

@@ -957,6 +957,22 @@ void main() {
     }
   });
 
+  test('a name far longer than a file\'s can be is cut, not worked '
+      'through', () {
+    final clock = Stopwatch()..start();
+    for (final name in [
+      '${'a.' * 20000}mkv',
+      '${'[x] ' * 10000}Film.2019.mkv',
+      'Film.2019.${'www.x.com.' * 5000}mkv',
+      '${'-' * 40000}.mkv',
+    ]) {
+      // Cut at 255 characters; a title can come out a few longer where
+      // signs become spaces.
+      expect(parseReleaseName(name).title.length, lessThan(300));
+    }
+    expect(clock.elapsed, lessThan(const Duration(seconds: 2)));
+  });
+
   test('is quick enough for a whole library', () {
     const names = [
       'Witness.Infection.2021.720p.WEBRip.800MB.x264-GalaxyRG.mkv',

@@ -222,6 +222,10 @@ const _rowsAtOnce = 16000;
 /// about a title, which is cut at 2,000 characters where it comes from.
 const _maxLineBytes = 64 * 1024;
 
+/// The most lines that may wait to be looked at: far more than one piece of
+/// a snapshot unpacks to.
+const _maxWaitingLines = 1000000;
+
 /// The most a snapshot may unpack to, and the most rows it may hold: ten
 /// times what the library of 577,000 videos comes to.
 const _maxBytes = 4 * 1024 * 1024 * 1024;
@@ -264,6 +268,9 @@ class _Lines implements Sink<List<int>> {
       final end = data.indexOf(0x0A, start);
       if (end < 0) break;
       if (_open.length + end - start > _maxLineBytes) throw _notASnapshot;
+      // Far more than one piece of a snapshot unpacks to: lines of
+      // nothing, which would fill the memory before any is looked at.
+      if (_whole.length >= _maxWaitingLines) throw _notASnapshot;
       if (_open.isEmpty) {
         _whole.add(Uint8List.fromList(data.sublist(start, end)));
       } else {

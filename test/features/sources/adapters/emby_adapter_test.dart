@@ -28,6 +28,33 @@ void main() {
     await server.close();
   });
 
+  test('a server whose items are all refused, and which says there are '
+      'ever more, is not asked without end', () async {
+    emby.server.routes['/Items'] = (request) async {
+      request.response
+        ..headers.contentType = ContentType.json
+        ..write(
+          jsonEncode({
+            'Items': [<String, Object?>{}],
+            'TotalRecordCount': 9000000000000000,
+          }),
+        );
+      await request.response.close();
+    };
+
+    final entries = await EmbyAdapter(
+      client,
+      baseUrl: server.url('/'),
+      deviceId: 'dhara-test-1',
+    ).list(server.url('/'));
+
+    expect(entries, isEmpty);
+    expect(
+      server.requests.where((request) => request.uri.path == '/Items'),
+      hasLength(lessThanOrEqualTo(maxEntriesPerFolder ~/ 100)),
+    );
+  });
+
   EmbyAdapter adapter({String? username, String password = '', Uri? baseUrl}) =>
       EmbyAdapter(
         client,
@@ -77,7 +104,6 @@ void main() {
 
       expect(info?.type, SourceType.emby);
       expect(info?.version, '4.8.5.0');
-      expect(info?.name, 'server');
     });
 
     test('recognises Jellyfin by its product name', () async {
@@ -97,7 +123,7 @@ void main() {
       final info = await probeMediaServer(client, server.url(''));
 
       expect(info?.type, SourceType.jellyfin);
-      expect(info?.name, 'media box', reason: 'kept to one line');
+      expect(info?.version, '10.10.3');
     });
 
     test('says no to anything else', () async {

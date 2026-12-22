@@ -87,6 +87,10 @@ void main() {
         'https://user:pw@www.google.com/device',
         'https://www.google.com:8443/device',
         'https://www.google.com/device#x',
+        // Another page of Google's, which sends the browser on.
+        'https://www.google.com/url?q=https://evil.test/',
+        'https://www.google.com/',
+        'https://www.google.com/device/x',
         'javascript:alert(1)',
         'file:///C:/Windows/a.html',
         'https://www.google.com/${'a' * 200}',

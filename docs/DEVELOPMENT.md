@@ -331,6 +331,28 @@ Known gaps:
   that server answers with a redirect, the video does not start; "Try
   again" asks the server first once more.
 
+### Files of this PC, and what the player reads them as
+
+mpv has one setting for what it reads a file as (`demuxer`,
+`demuxer-lavf-format`), and it holds for every file it opens. Left to
+itself it goes by what a file holds, and it has readers of lists. So:
+
+- A saved video is looked at (`checkSavedVideo`) and the player told its
+  container (`VideoContainer.mpvOptions`).
+- A subtitle file, saved with a video or picked by the user, is looked at
+  too (`subtitleKindOf` in `lib/features/player/subtitle_file.dart`: it
+  must start as SubRip, SubStation Alpha or WebVTT does), and the player
+  is told to read it as that kind (`SubtitleKind.mpvOptions`:
+  `sub-demuxer=lavf` and FFmpeg's reader of that kind). A download keeps
+  a subtitle file only if it starts as one.
+- `PlayerReader` (`lib/features/player/player_reader.dart`) is the one
+  thing that sets these. Every change waits for the one before; after a
+  subtitle file it puts back what the video is read as. Without that, a
+  real subtitle file beside a saved MP4 was read with the MP4 reader and
+  never loaded.
+
+Tried against the real libmpv in `libmpv_hardening_test.dart`.
+
 ## Smart playback
 
 ### Measured in Phase 7

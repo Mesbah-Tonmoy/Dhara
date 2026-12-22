@@ -120,6 +120,9 @@ class ReleaseName {
 ///
 /// Never throws, whatever the name looks like.
 ReleaseName parseReleaseName(String name, {int? latestYear}) {
+  // No file system holds a longer name, and some of what follows takes
+  // long with very long ones.
+  if (name.length > _maxNameLength) name = name.substring(0, _maxNameLength);
   final (stem, isFile) = _stemOf(name);
   final dotted = _dotsSeparate(stem);
   final tokens = _scan(stem, dotted: dotted);
@@ -1089,3 +1092,6 @@ final _titleEnd = RegExp(r'[\s\-~,:;]+$');
 /// Zero-width and text-direction characters: they show nothing, but would
 /// keep words from being recognised and can reorder what is displayed.
 final _invisible = RegExp('[\u200B-\u200F\u202A-\u202E\u2060-\u2064\uFEFF]');
+
+/// The longest name that is read: what lies behind is cut off.
+const _maxNameLength = 255;

@@ -14,6 +14,7 @@ class CrawlLimits {
   const CrawlLimits({
     this.maxDepth = 12,
     this.maxFoldersPerSource = 50000,
+    this.maxFilesPerSource = 2000000,
     this.requestsPerSource = 2,
     this.hostsAtOnce = 6,
     this.retryDelays = const [Duration(seconds: 2), Duration(seconds: 8)],
@@ -23,6 +24,10 @@ class CrawlLimits {
   /// Folders this many levels below a base URL are the last ones read.
   final int maxDepth;
   final int maxFoldersPerSource;
+
+  /// No server of the list holds a tenth of this. It is what keeps one
+  /// that makes up folders full of names from filling the disk.
+  final int maxFilesPerSource;
 
   /// How many folders of one source are read at the same time.
   final int requestsPerSource;
@@ -161,6 +166,7 @@ class _SourceCrawl {
   var _filesAdded = 0;
   var _filesRemoved = 0;
   var _folderCount = 0;
+  var _fileCount = 0;
 
   /// Folders in a row that failed because the server did not answer.
   var _noAnswers = 0;
@@ -189,6 +195,7 @@ class _SourceCrawl {
         for (final url in _adapters.keys) Uri.parse(url),
       ], full: full);
       _folderCount = _store.folderCount(source);
+      _fileCount = _store.fileCount(source);
       _report(CrawlState.running);
       await _readPending(source);
 
@@ -263,8 +270,9 @@ class _SourceCrawl {
       return _failed(folder, error.message, noAnswer: _isTemporary(error));
     } on SourceReadException catch (error) {
       return _failed(folder, error.message, noAnswer: _isTemporary(error));
-    } on Exception {
-      // Whatever else a strange answer trips over.
+    } on Object {
+      // Whatever else a strange answer trips over: also what is no
+      // exception, like a page nested too deep to walk.
       return _failed(folder, 'The answer could not be read.', noAnswer: false);
     }
 
@@ -274,8 +282,10 @@ class _SourceCrawl {
         listing,
         maxDepth: _limits.maxDepth,
         folderBudget: _limits.maxFoldersPerSource - _folderCount,
+        fileBudget: _limits.maxFilesPerSource - _fileCount,
       );
       _folderCount += changes.foldersAdded;
+      _fileCount += changes.filesAdded - changes.filesRemoved;
       _filesAdded += changes.filesAdded;
       _filesRemoved += changes.filesRemoved;
     });
@@ -394,7 +404,7 @@ class _SourceCrawl {
             ),
           );
         }
-      } on Exception {
+      } on Object {
         // The videos are worth keeping without their subtitles.
         folders.remove(subs);
       }
@@ -424,6 +434,9 @@ class _SourceCrawl {
             'not be read. Last problem: $_lastProblem',
       if (_folderCount >= _limits.maxFoldersPerSource)
         'The source has more than ${_limits.maxFoldersPerSource} folders; '
+            'the rest was left out.',
+      if (_fileCount >= _limits.maxFilesPerSource)
+        'The source has more than ${_limits.maxFilesPerSource} videos; '
             'the rest was left out.',
     ];
     return parts.isEmpty ? null : parts.join(' ');

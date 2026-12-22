@@ -1,5 +1,6 @@
 import 'dart:io';
 import 'dart:isolate';
+import 'dart:typed_data';
 
 import 'package:dhara/core/db/library_db.dart';
 import 'package:dhara/features/indexer/index_store.dart';
@@ -580,6 +581,21 @@ void main() {
 
     test('what is not gzip', () async {
       File(at('snapshot.gz')).writeAsStringSync('not gzip at all');
+
+      final result = await readSnapshot(library, (
+        at('snapshot.gz'),
+        snapshotSources,
+        null,
+      ));
+
+      expect(result.problem, SnapshotProblem.notASnapshot);
+      expectEmptyLibrary();
+    });
+
+    test('lines of nothing, more than can wait to be looked at', () async {
+      File(at('snapshot.gz')).writeAsBytesSync(
+        gzip.encode(Uint8List(3000000)..fillRange(0, 3000000, 0x0A)),
+      );
 
       final result = await readSnapshot(library, (
         at('snapshot.gz'),

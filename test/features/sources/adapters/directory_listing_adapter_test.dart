@@ -1,10 +1,14 @@
 import 'package:dhara/core/net/safe_http_client.dart';
 import 'package:dhara/features/sources/adapters/directory_listing_adapter.dart';
+import 'package:dhara/features/sources/adapters/listing_parser.dart';
 import 'package:dhara/features/sources/adapters/source_adapter.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:html/parser.dart' as html;
 
 import '../../../support/local_server.dart';
+
+List<RemoteEntry> parseDirectoryListing(String page, Uri folder) =>
+    directoryListingOf(html.parse(page), folder);
 
 List<RemoteEntry> _parse(String file, String folder) =>
     parseDirectoryListing(fixture('listings/$file'), Uri.parse(folder));
@@ -29,10 +33,7 @@ void main() {
         ),
       );
       expect(entries.map((entry) => entry.name), contains('Bangla (BD)'));
-      expect(
-        entries.last.url.toString(),
-        '${folder}South%20Indian/',
-      );
+      expect(entries.last.url.toString(), '${folder}South%20Indian/');
     });
 
     test('Apache table with a file and its size (ICC FTP)', () {
@@ -247,6 +248,7 @@ void main() {
 <a href="..%2F..%2Fsecret.mkv">secret.mkv</a>
 <a href="/Other/far.mkv">far.mkv</a>
 <a href="javascript:alert(1)">click</a>
+<a href="//user:pw@10.0.0.5/Movies/named.mkv">named.mkv</a>
 <a>no href</a>
 </pre></body></html>''';
 
@@ -257,15 +259,53 @@ void main() {
       ]);
     });
 
+    test('takes no name longer than a file\'s can be', () {
+      final folder = Uri.parse('http://10.0.0.5/Movies/');
+      final long = '${'a' * maxEntryNameLength}.mkv';
+      final fits = '${'b' * (maxEntryNameLength - 4)}.mkv';
+
+      expect(childEntry(folder, long), isNull);
+      expect(childEntry(folder, fits)!.name, fits);
+    });
+
+    test('a size no file has is no size, and no error', () {
+      expect(parseListingSize('9' * 400), isNull);
+      expect(parseListingSize('${'9' * 400}T'), isNull);
+      expect(parseListingSize('99999999999T'), isNull);
+      expect(parseListingSize('1.5G'), 1610612736);
+    });
+
+    test('a row of thousands of cells is not looked through for every '
+        'link in it', () {
+      final folder = Uri.parse('http://10.0.0.5/Movies/');
+      final page = StringBuffer(
+        '<html><head><title>Index of /Movies/</title></head><body>'
+        '<table><tr>',
+      );
+      for (var i = 0; i < 3000; i++) {
+        page.write('<td><a href="$i.mkv">$i.mkv</a></td><td>1.4G</td>');
+      }
+      page.write('</tr></table></body></html>');
+      final clock = Stopwatch()..start();
+
+      final entries = parseDirectoryListing(page.toString(), folder);
+
+      expect(entries, hasLength(3000));
+      expect(entries.first.size, isNull);
+      expect(clock.elapsed, lessThan(const Duration(seconds: 5)));
+    });
+
     test('markup in a name stays text', () {
-      const page = '<title>Index of /Movies/</title>'
+      const page =
+          '<title>Index of /Movies/</title>'
           '<a href="%3Cscript%3Ealert(1)%3C%2Fscript%3E.mkv">x</a>';
 
       // "%2F" hides a slash, so this one is dropped altogether...
       expect(parseDirectoryListing(page, folder), isEmpty);
 
       // ...and without it the name is kept as plain characters.
-      const harmless = '<title>Index of /Movies/</title>'
+      const harmless =
+          '<title>Index of /Movies/</title>'
           '<a href="%3Cb%3Ebold%3Cb%3E.mkv">x</a>';
       expect(
         parseDirectoryListing(harmless, folder).single.name,
@@ -343,8 +383,11 @@ void main() {
       await expectLater(
         adapter.list(server.url('/secret/')),
         throwsA(
-          isA<SourceReadException>()
-              .having((e) => e.message, 'message', contains('403')),
+          isA<SourceReadException>().having(
+            (e) => e.message,
+            'message',
+            contains('403'),
+          ),
         ),
       );
     });

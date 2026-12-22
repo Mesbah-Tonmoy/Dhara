@@ -47,11 +47,20 @@ void main() {
         _hits(
           lib,
           RegExp(
-            r'badCertificateCallback|SecurityContext\(|findProxy|'
+            r'badCertificateCallback|SecurityContext\(|'
             r'Platform\.environment|HttpOverrides',
           ),
         ),
         isEmpty,
+      );
+      // dart:io takes a proxy from the environment unless it is told not
+      // to: the one client is told so, and nothing tells it otherwise.
+      expect(
+        [
+          for (final hit in _hits(lib, RegExp(r'.*findProxy.*')))
+            '${hit.file}: ${hit.match[0]!.trim()}',
+        ],
+        ['lib/core/net/safe_http_client.dart: ..findProxy = null'],
       );
     });
 
@@ -401,10 +410,24 @@ void main() {
             'lib/features/sources/adapters/h5ai_adapter.dart',
             'lib/features/sources/adapters/khulnaplex_adapter.dart',
             'lib/features/sources/adapters/listing_parser.dart',
+            'lib/features/sources/adapters/page_parser.dart',
             'lib/features/sources/portal_links.dart',
-            'lib/features/sources/source_tester.dart',
           },
         );
+        // And parsed in one place, which gives the parser so long and no
+        // longer: a page can be made that keeps it busy for minutes.
+        expect(
+          _hits(
+            lib,
+            RegExp(r'''['"]package:html/parser\.dart|\bhtml\.parse'''),
+          ).map((h) => h.file).toSet(),
+          {'lib/features/sources/adapters/page_parser.dart'},
+        );
+        final parser = File(
+          'lib/features/sources/adapters/page_parser.dart',
+        ).readAsStringSync();
+        expect(parser, contains('await answers.first.timeout(limit)'));
+        expect(parser, contains('parser?.kill(priority: Isolate.immediate);'));
       },
     );
   });
@@ -502,13 +525,23 @@ void main() {
         expect(check, contains(step));
       }
       // The reader the player is told to use for it is named in one
-      // place, and is a reader of video files.
+      // place, and is a reader of video files. (The other file names the
+      // readers of subtitle files, for a subtitle file of this PC.)
       expect(
         _hits(
           lib,
           RegExp(r"'demuxer(-lavf-format)?'"),
         ).map((hit) => hit.file).toSet(),
-        {'lib/features/downloads/video_signature.dart'},
+        {
+          'lib/features/downloads/video_signature.dart',
+          'lib/features/player/subtitle_file.dart',
+        },
+      );
+      // And it is set by the one thing that lets a change of it end
+      // before the next begins, not by the screen itself.
+      expect(
+        File('lib/features/player/player_screen.dart').readAsStringSync(),
+        isNot(contains('setProperty(')),
       );
       // The whitelist is not touched for it: it is set where it always
       // was, from the one list (which `secure_player_test.dart` knows
@@ -564,8 +597,10 @@ void main() {
       expect(
         screen,
         contains(
-          'if (saved != null && '
-          'await _readAs(saved.video.container.mpvOptions)) {',
+          RegExp(
+            r'if \(saved != null &&\s+await _reader\.readVideosAs\('
+            r'saved\.video\.container\.mpvOptions\)\) \{',
+          ),
         ),
       );
       // No path is ever made an address.
@@ -589,29 +624,59 @@ void main() {
       final check = File(checkFile).readAsStringSync();
       for (final step in const [
         'if (mediaKindOf(name) != MediaKind.subtitle) {',
-        'if (size == 0 || size > maxSavedSubtitleBytes) {',
-        'return SavedSubtitle._(path, name);',
+        'if (size == 0 || size > maxSubtitleFileBytes) {',
+        // What it holds: a list under a subtitle's name is no subtitle.
+        'subtitleKindOf(await fileHead(File(path), subtitleHeadBytes));',
+        'return SavedSubtitle._(path, name, kind);',
       ]) {
         expect(check, contains(step));
       }
-      final added = _hits(lib, RegExp("'sub-add'"));
-      expect(added.map((hit) => hit.file), [
-        'lib/features/player/player_screen.dart',
+      // The player is given one in one place, which first tells it to
+      // read the file as the kind the check found.
+      const readerFile = 'lib/features/player/player_reader.dart';
+      expect(_hits(lib, RegExp("'sub-add'")).map((hit) => hit.file), [
+        readerFile,
       ]);
+      expect(_hits(lib, RegExp(r'SubtitleTrack\.uri\(')), isEmpty);
+      final reader = File(readerFile).readAsStringSync();
       expect(
-        File('lib/features/player/player_screen.dart').readAsStringSync(),
-        contains(RegExp(r"'sub-add',\s+subtitle\.path,")),
+        reader.indexOf('if (!await _set(native, kind.mpvOptions)) '
+            'return false;'),
+        inInclusiveRange(0, reader.indexOf("'sub-add'")),
       );
-      // One the user picks: `checkSubtitleFile`, in the controls.
       expect(
-        _hits(
-          lib,
-          RegExp(r'SubtitleTrack\.uri\((.*)$'),
-        ).map((hit) => '${hit.file}: ${hit.match.group(1)}'),
-        [
+        File('lib/features/player/subtitle_file.dart').readAsStringSync(),
+        allOf(
+          contains("'sub-demuxer': 'lavf',"),
+          contains("'demuxer-lavf-format': lavfFormat,"),
+          contains('if (kind == null) {'),
+        ),
+      );
+      // Who gives it one: the screen, a saved file its check passed; the
+      // controls, a file the user picked and `checkSubtitleFile` passed.
+      final given = RegExp(r'\.addSubtitleFile\(\s*([\w.]+),\s*([\w.]+),');
+      expect(
+        {
+          for (final source in lib)
+            for (final match in given.allMatches(
+              File(source.path).readAsStringSync(),
+            ))
+              '${source.path}: ${match[1]}, ${match[2]}',
+        },
+        {
+          'lib/features/player/player_screen.dart: '
+              'subtitle.path, subtitle.kind',
           'lib/features/player/widgets/player_controls.dart: '
-              'file.path, title: file.name),',
-        ],
+              'file.path, file.kind',
+        },
+      );
+      // A subtitle file a download fetched is kept only if it starts as
+      // one does.
+      expect(
+        File('lib/features/downloads/download_fetch.dart').readAsStringSync(),
+        contains(
+          'subtitleKindOf(await fileHead(part, subtitleHeadBytes)) != null',
+        ),
       );
     });
 
@@ -646,6 +711,9 @@ void main() {
       expect(
         _hits(lib, RegExp(r'''['"]dart:io['"]''')).map((h) => h.file).toSet(),
         {
+          // Reads the first bytes of a file, for who wants to know what
+          // kind of file it is.
+          'lib/core/file_head.dart',
           // For zlib alone, to pack the answers of the metadata providers.
           'lib/core/db/library_db.dart',
           'lib/core/db/library_isolate.dart',
@@ -811,13 +879,34 @@ void main() {
       expect(controller, contains('directory.list(followLinks: false)'));
       expect(controller, contains('if (entry is! File) continue;'));
       expect(controller, contains('if (copy == null) continue;'));
-      // Nothing is removed there, and nothing is made but that file.
+      // Only plain files, and of each no more than a sync file may be.
       expect(
-        _hits([
-          for (final file in lib)
-            if (file.path.startsWith('lib/features/sync/')) file,
-        ], RegExp(r'\.(delete|deleteSync|create|createSync)\(')),
-        isEmpty,
+        controller,
+        contains(
+          'if ((await entry.stat()).type != FileSystemEntityType.file) '
+          'continue;',
+        ),
+      );
+      expect(controller, contains('await _upTo(entry, maxSyncFileBytes);'));
+      expect(controller, contains('file.openRead(0, max + 1)'));
+      // Nothing is removed there but a link that lies where the part is
+      // about to be written, and nothing is made but that file.
+      expect(
+        [
+          for (final hit in _hits([
+            for (final file in lib)
+              if (file.path.startsWith('lib/features/sync/')) file,
+          ], RegExp(r'.*\.(delete|deleteSync|create|createSync)\(.*')))
+            '${hit.file}: ${hit.match[0]!.trim()}',
+        ],
+        ['$controllerFile: await Link(part.path).delete();'],
+      );
+      expect(
+        controller,
+        contains(
+          'if (await FileSystemEntity.isLink(part.path)) {\n'
+          '              await Link(part.path).delete();',
+        ),
       );
       // One thing syncs, and it is the app's.
       expect(

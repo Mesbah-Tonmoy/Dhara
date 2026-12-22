@@ -54,11 +54,13 @@ void main() {
     List<IndexedVideo> videos = const [],
     int maxDepth = 12,
     int folderBudget = 1000,
+    int? fileBudget,
   }) => store.saveListing(
     folder,
     FolderListing(folders: folders, videos: videos),
     maxDepth: maxDepth,
     folderBudget: folderBudget,
+    fileBudget: fileBudget,
   );
 
   /// Starts a crawl of source "a" and returns its base folder.
@@ -431,6 +433,25 @@ void main() {
       expect(changes.foldersAdded, 2);
       expect(pendingPaths(), ['F0', 'F1']);
       expect(store.folderCount(1), 3);
+    });
+
+    test('adds no more new videos than the budget allows, and keeps the '
+        'ones it has', () {
+      final root = begin();
+      final videos = [
+        for (var i = 0; i < 5; i++) IndexedVideo(_file(root.url, 'V$i.mkv')),
+      ];
+
+      final first = save(root, videos: videos, fileBudget: 2);
+      expect(first.filesAdded, 2);
+      expect(fileNames(), ['V0.mkv', 'V1.mkv']);
+      expect(store.fileCount(1), 2);
+
+      // Read again with nothing left to add: what is there stays.
+      final again = save(begin(full: true), videos: videos, fileBudget: 0);
+      expect(again.filesAdded, 0);
+      expect(again.filesRemoved, 0);
+      expect(fileNames(), ['V0.mkv', 'V1.mkv']);
     });
 
     test('does nothing for a folder that is gone meanwhile', () {

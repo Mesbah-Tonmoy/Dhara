@@ -121,6 +121,8 @@ void main() {
       'movies/a.mkv',
       'media.example.net/a.mkv',
       'ftp://media.example.net/a.mkv',
+      'http://media.example.net:99999/a.mkv',
+      'http://media.example.net:0/a.mkv',
       'smb://media.example.net/a.mkv',
       'rtmp://media.example.net/live',
       'data:video/mp4;base64,AAAA',

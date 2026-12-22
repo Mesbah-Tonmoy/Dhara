@@ -4,6 +4,7 @@ import 'dart:isolate';
 import 'dart:math' as math;
 
 import 'package:dhara/core/db/library_db.dart';
+import 'package:dhara/core/file_head.dart';
 import 'package:dhara/core/net/safe_http_client.dart';
 import 'package:dhara/features/downloads/download_names.dart';
 import 'package:dhara/features/downloads/download_store.dart';
@@ -359,7 +360,7 @@ class _Fetch {
       }
       // A server can send anything under a video's name. What does not
       // start as a video file does is not kept.
-      if (videoContainerOf(await _headOf(part)) == null) {
+      if (videoContainerOf(await fileHead(part, videoSignatureBytes)) == null) {
         return await _startAgain(
           part,
           const _Failed('What its server sent is not a video file.'),
@@ -413,17 +414,10 @@ class _Fetch {
     return step;
   }
 
-  static Future<List<int>> _headOf(File file) async {
-    final opened = await file.open();
-    try {
-      return await opened.read(videoSignatureBytes);
-    } finally {
-      await opened.close();
-    }
-  }
-
   /// Fetches the subtitle files that are still to be fetched. One that
-  /// its server does not have, or that is no small file, is given up; one
+  /// its server does not have, or that is no small file, or that does not
+  /// start as a subtitle file does (a server can send anything under such
+  /// a name), or whose name a file already has, is given up; one
   /// that could not be reached is tried again with the video's next try,
   /// and given up at the [lastTry]. The video never waits for them long,
   /// and never fails for them.
@@ -466,10 +460,15 @@ class _Fetch {
           timeout: const Duration(seconds: 60),
           stallTimeout: _request.stallTimeout,
         );
-        if (response.savedFrom == 0) {
+        if (response.savedFrom == 0 &&
+            subtitleKindOf(await fileHead(part, subtitleHeadBytes)) != null &&
+            // Nothing that lies there is written over.
+            await FileSystemEntity.type(path, followLinks: false) ==
+                FileSystemEntityType.notFound) {
           await part.rename(path);
           _store.subtitleIs(subtitle.id, DownloadSubtitleState.saved);
         } else {
+          await _remove(part);
           giveUp();
         }
       } on SafeHttpException catch (error) {
