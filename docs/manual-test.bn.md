@@ -272,6 +272,61 @@ installer ("Dhara Dev") দিয়ে।
     `D:\Films`): নতুন download সেখানে যায়, পুরোনোগুলো আগের জায়গায় থাকে আর
     চলে।
 
+## ৯. Google Drive দিয়ে sync
+
+এর জন্য Google client দিয়ে বানানো installer লাগে (`-GoogleClientFile`;
+client কীভাবে বানাতে হয় তা README-র "নিজে build করা" অংশে)। Development
+build-এ client ID আর secret sign-in dialog-এ লিখতে হয়। এটা আসল Google
+account-এ চলে, তাই test copy দিয়ে নয়, আসল app দিয়ে দেখুন: test copy
+sign-in মনে রাখে না।
+
+এক PC-তে:
+
+1. Settings, **Sync between PCs**: **Google Drive** সারি আছে, লেখা "Off.
+   Sign in to Google …"। (Client ছাড়া বানানো installer-এ সারিটাই নেই।)
+   Privacy-র **Network** সারিতে লেখা "Google too, but only if you sign in
+   …"।
+2. **Sign in…** চাপুন, তারপর **Get a code**। ঠিকানা
+   (`https://www.google.com/device`) আর একটা code দেখা যাবে; app নিজে কোনো
+   browser খোলে না।
+3. **Copy address** আর **Copy code** দিয়ে নিজের browser-এ ঠিকানা খুলে code
+   বসান, Google account বেছে রাজি হোন। রাজি হওয়ার পাতায় Dhara শুধু একটা
+   অনুমতি চায়: নিজের বানানো Drive file। "Google hasn't verified this app"
+   দেখালে সেটা Testing অবস্থার বা যাচাই না করা project-এর স্বাভাবিক সতর্কতা।
+4. কয়েক সেকেন্ডে dialog বলবে "Signed in."; সারিতে "Synced just now …"।
+5. drive.google.com-এ `Dhara` নামে একটা folder, তাতে একটা
+   `dhara-sync-dhara-….json.gz` file। আপনার অন্য কোনো file বদলায়নি।
+6. Control Panel, Credential Manager, Windows Credentials-এ `Dhara/google`
+   আছে। `%APPDATA%\com.dhara\dhara\shared_preferences.json`-এ token বা
+   client-এর কিছু নেই (Google-এর বলতে শুধু `sync.drive`)।
+7. App বন্ধ করে খুলুন: সারি এখনো signed in, **Sync now** কাজ করে।
+8. Code চেয়ে **Cancel** চাপুন, বা dialog বন্ধ করুন: sign in হয় না, আর
+   Google-কে আর কিছু জিজ্ঞেস করা হয় না।
+9. Internet বন্ধ করে **Sync now**: "Google Drive could not be reached.
+   Nothing was lost …"; internet ফিরলে পরের sync ঠিক হয়।
+
+দুই PC-তে (একই Google account):
+
+1. দ্বিতীয় PC-তেও sign in করুন। Drive-এর `Dhara` folder-এ এখন দুটো file,
+   আর সারিতে "… with one other copy of Dhara."। Folder একটাই থাকার কথা।
+2. এক PC-তে কিছু দেখে player বন্ধ করুন, একটা title My List-এ দিন। আধা
+   মিনিট পরে অন্য PC-তে **Sync now**: History আর My List-এ সেগুলো এসেছে,
+   Play একই জায়গা থেকে চলে।
+3. দ্বিতীয় PC-তে সেগুলো সরান; প্রথমটায় **Sync now**: চলে গেছে, ফেরে না।
+4. Drive থেকে `Dhara` folder-টা মুছে দিন (bin-এ পাঠান), তারপর **Sync now**:
+   app নতুন একটা folder বানিয়ে নিজের file আবার লেখে, কিছু হারায় না।
+5. Sync folder-ও বেছে দেওয়া থাকলে দুটোই চলে; একটা বন্ধ করলে অন্যটা থাকে।
+
+Sign out:
+
+1. **Sign out** চাপুন: সারি "Off"। Credential Manager-এ `Dhara/google` আর
+   নেই। Drive-এর folder আর file থেকে যায়।
+2. নিজের Google account-এ, যেসব app-এর access আছে তার তালিকায় Dhara আর
+   নেই। (Sign out-এর সময় internet না থাকলে সারি বলবে Google-কে জানানো
+   যায়নি; তখন সেখান থেকে নিজে সরিয়ে দিন।)
+3. Google account থেকে Dhara-কে নিজে সরিয়ে দিলে (sign out না করে), পরের
+   sync-এ সারি বলবে sign-in শেষ, আর **Sign in again…** আর **Stop** দেখাবে।
+
 ## কিছু না মিললে
 
 কোন ধাপে কী দেখলেন লিখে রাখুন, আর player-এর সমস্যা হলে **I** panel-এ যা

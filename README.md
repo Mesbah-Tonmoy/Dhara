@@ -33,9 +33,10 @@ ads and no telemetry.
 - **Play starts on the fastest copy** in the quality you prefer. If a
   server stalls, the video goes on from another copy at the same position.
 - **Resume, next episode with a countdown, My List and History.**
-- **The same on all your PCs, if you want:** name a folder that OneDrive
-  or Google Drive keeps in step, and My List, the history and where you
-  left each video follow you.
+- **The same on all your PCs, if you want:** sign in to your Google
+  account, or name a folder that OneDrive or another program keeps in
+  step, and My List, the history and where you left each video follow
+  you.
 - **Downloads for watching without a connection.** A film or an episode
   is saved to your disk on a click, with its subtitle files; where it has
   several copies you pick which. A download can be paused and goes on
@@ -138,8 +139,8 @@ In the player:
 
 ## Your data
 
-Everything the app keeps is on this PC, unless you name a sync folder
-(see [On several PCs](#on-several-pcs)):
+Everything the app keeps is on this PC, unless you name a sync folder or
+sign in to Google for syncing (see [On several PCs](#on-several-pcs)):
 
 | What | Where |
 |---|---|
@@ -148,6 +149,8 @@ Everything the app keeps is on this PC, unless you name a sync folder
 | Downloaded posters (at most 300 MB) | `images` in the same folder |
 | TMDB key | development build: Windows Credential Manager, entry `Dhara/tmdb`. The installed app carries a key of its own if it was built with one, and keeps none |
 | My List, history and positions once more, only if you named a sync folder | `dhara-sync-<a random name>.json.gz` in that folder |
+| The same file, only if you signed in to Google | a folder called `Dhara` in your Google Drive, which the app makes and you can see there |
+| The sign-in to Google, only if you signed in | Windows Credential Manager, entry `Dhara/google`. It is what Google gave the app, never your password, which the app does not see |
 | Videos you downloaded, and their subtitle files | `Dhara` in your Downloads folder, one folder per title, unless you pick another folder in Settings. A file that is not whole yet ends in `.part` |
 
 The app contacts the servers you enabled, an address you paste into
@@ -160,6 +163,10 @@ If it was built with an address for updates, it asks there once a day
 whether a newer version exists (the same kind of plain request, which does
 not even say which version you have) and tells you; it fetches and
 installs nothing unless you click for it.
+If you sign in to Google for syncing, it also talks to Google
+(`oauth2.googleapis.com` to sign in and out, `www.googleapis.com` for
+your Drive), and Google then knows what the sync file holds. Without a
+sign-in Google is never contacted.
 It contacts nothing else and writes no log.
 
 ## Downloads
@@ -188,8 +195,56 @@ the title bar shows the progress while something is fetched.
 ## On several PCs
 
 My List, the watch history and where you left each video can be the same
-on every PC you use Dhara on. It is off until you switch it on, and you
-need no account for it in the app.
+on every PC you use Dhara on. It is off until you switch it on. There are
+two ways, and both can be on at once: through your Google Drive, which
+needs nothing but a Google account, or through a folder that a program
+of yours keeps the same on all PCs.
+
+### Through your Google Drive
+
+This needs a copy of Dhara that was built with a Google client (see
+[Building it](#building-it)); a copy built without one does not show the
+row. Every PC needs Dhara 1.5.0 or newer.
+
+1. In Dhara: Settings, **Sync between PCs**, row **Google Drive**,
+   **Sign in…**, then **Get a code**.
+2. Dhara shows an address (`https://www.google.com/device`) and a code.
+   Open the address in your own browser, on this PC or on your phone,
+   type the code, pick your Google account and agree. **Copy address**
+   and **Copy code** save the typing.
+3. A few seconds later the dialog says "Signed in." Do the same on your
+   other PCs, with the same Google account.
+
+Good to know:
+
+- **Dhara never sees your password.** You type it on Google's page, in
+  your browser. Dhara opens no page itself and shows none.
+- **All Dhara can reach in your Drive is what it made itself**: a folder
+  called `Dhara` with one small file per PC. It cannot see, read or
+  change any other file of yours. That is the one permission it asks
+  for (Google calls it "See, edit, create, and delete only the specific
+  Google Drive files you use with this app").
+- **What you watched then lies in your Drive, and Google keeps it**: the
+  addresses of the videos and when you watched them. Nothing else of the
+  app goes there.
+- Do not make a folder called `Dhara` in your Drive yourself for this:
+  the app cannot see a folder it did not make, and makes its own. If you
+  delete its folder or a file in it, the app writes them again at the
+  next sync; nothing is lost.
+- **Sign out** removes the sign-in from this PC and tells Google that it
+  is over. The folder in your Drive stays; delete it there if you want
+  it gone. You can also take Dhara off yourself in your Google account,
+  under the apps that have access.
+- If the row says the sign-in is over, sign in again: Google ends a
+  sign-in that was not used for a long time, and one made while the
+  Google Cloud project behind the copy is still in "Testing" after seven
+  days.
+- A friend signs in to their own Google account and gets their own list.
+  Two people who sign in to the same account share one list and history.
+
+### Through a folder
+
+You need no account for this in the app.
 
 1. On each PC, have a program that keeps one folder the same on all of
    them. OneDrive comes with Windows; Google Drive for desktop, Dropbox
@@ -234,6 +289,10 @@ shortcuts and leaves your data. To remove the data too:
 - delete the folder `%APPDATA%\com.dhara\dhara`
 - in Control Panel, Credential Manager, Windows Credentials, remove
   `Dhara/tmdb`
+- if you signed in to Google: press **Sign out** in Settings before you
+  uninstall (or remove `Dhara/google` in Credential Manager and take
+  Dhara off in your Google account), and delete the `Dhara` folder in
+  your Google Drive
 - delete the `Dhara` folder in your Downloads folder (or the folder you
   picked), if you no longer want the videos you downloaded
 
@@ -254,6 +313,13 @@ That holds only as long as newer builds are taken: see
 The app starts one program only, and only when you ask: the installer of
 a newer version, after it checked that the file is the one its maker
 signed (see [Building it](#building-it)). It never updates by itself.
+
+The app has no accounts of its own. If you sign in to Google for
+syncing, you do so in your own browser: the app shows an address and a
+code, opens no page, listens on no port and never sees a password. It
+keeps what Google gives it in Windows Credential Manager, asks for the
+one permission that covers only the files it made itself, and reads
+what it finds in your Drive as untrusted input, like a server's answer.
 
 ## Keeping the player up to date
 
@@ -392,6 +458,43 @@ one that fills itself:
 A snapshot is read as untrusted input: only videos on a server of the
 app's own list are taken from it.
 
+To let installed copies sync through Google Drive, they need a Google
+client: it tells Google which app is asking. You make one, once, in a
+Google Cloud project of your own (free; Google renames these pages now
+and then):
+
+1. At [console.cloud.google.com](https://console.cloud.google.com) make a
+   project.
+2. **APIs & Services**, **Library**: find **Google Drive API** and enable
+   it.
+3. **Google Auth Platform**: fill in **Branding** (a name and your
+   e-mail address), and under **Audience** choose "External". While the
+   project is in "Testing", only the Google accounts you list there as
+   test users can sign in, and their sign-in ends after seven days;
+   **Publish app** opens it to any Google account and ends that limit.
+4. **Data Access**, "Add or remove scopes": add
+   `https://www.googleapis.com/auth/drive.file` and no other.
+5. **Clients**, "Create client", application type **TVs and Limited
+   Input devices**. Download its JSON, or copy the client ID and the
+   client secret into a text file of two lines, the ID first. Keep the
+   file outside this repository.
+6. Make the installer with it, beside the other options:
+
+   ```powershell
+   pwsh tool/package.ps1 -SnapshotUrl "<the link>" -TmdbKeyFile D:\keys\dhara-tmdb.txt -GoogleClientFile D:\keys\dhara-google.json
+   ```
+
+The client ID and secret become part of the program, like the TMDB key,
+so whoever has the installer can read them out. They say which app
+asks, not who the user is: nobody reaches anybody's Drive with them
+unless that person agrees on Google's page. What they can be misused
+for is asking in your project's name, so give the installer to people
+you trust, and if the secret gets out, make a new one in Google Cloud
+and build again. The development build takes no client from the
+script: there you type the two into the sign-in dialog, and they are
+kept in Windows Credential Manager (`Dhara/google-client-id`,
+`Dhara/google-client-secret`).
+
 To let installed copies offer the next version themselves, they need an
 address to ask and a key to check the answer with. Once:
 
@@ -459,6 +562,8 @@ Windows 11), a library of 23,389 videos:
   can test them but cannot read them.
 - `https` servers with a self-signed certificate are refused.
 - It was built and tried on Windows only.
+- Syncing through Google Drive needs a copy built with a Google client;
+  the app carries none of its own.
 
 ## More to read
 

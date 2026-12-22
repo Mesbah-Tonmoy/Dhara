@@ -25,6 +25,7 @@ The full project brief lives in [BRIEF.md](../BRIEF.md) (mirrored in
 | 9. Downloads for offline viewing (version 1.4.0, 2026-12-10) | Done in code and in automated tests, and tried once in a running copy against a server on this PC (the plan, its steps and what the try covered are in [ROADMAP.md](ROADMAP.md), point 6). Not tried against a BDIX server: `docs/manual-test.bn.md`, section 8. What there is: what a file is called on the disk, the check a saved file has to pass before the player is given its path, a fetch that goes on where it broke off, the tables the downloads are kept in (schema version 8), the queue that fetches them, the Downloads page and the Download buttons (which ask which copy where there are several), and playing a saved video from the disk; see [Downloads](#downloads) |
 | Production build (version 1.1.0, 2026-11-24) | Done: one code, two builds. The installer holds the production build, which fills its library by itself on its first start (a snapshot fetched from the address it was built with, or one that came in the installer), finds the servers that answer, carries a TMDB key if it was built with one, looks titles up and reads the servers again by itself. Tried with real builds, with test installers the script made and with the user's snapshot on Google Drive; see [The first start of a production build](#the-first-start-of-a-production-build). **Not yet tried:** an installer run on a second PC, a build with a real TMDB key (none was used: the PC is to be set up anew first), and matching in a production build against TMDB itself |
 | The user's data on several PCs (version 1.3.0, 2026-11-26) | Done in code and in automated tests: with a sync folder named in Settings, My List, the watch history and where videos were left are merged with what other copies of the app wrote there, and written out for them (the library database is at schema version 7 for it); see [The user's data on several PCs](#the-users-data-on-several-pcs). **Not yet tried:** a folder that a cloud program carries between two real PCs |
+| Syncing through the user's Google Drive (version 1.5.0, 2026-12-18 to 2026-12-23) | Done in code and in automated tests: the user signs in to Google with a code, in a browser of their own, and the app keeps its sync file in a folder it makes in their Drive; see [Signing in to Google](#signing-in-to-google). How to make a build that can is in the [README](../README.md#building-it), and what to try by hand in [manual-test.bn.md](manual-test.bn.md), section 9. Tried by the user with a real account: a development build on 2026-12-22 (a code, the sign-in, the folder in Drive), and on 2026-12-23 they reported a production build made with `-GoogleClientFile` as "all fine". This session saw neither and has no record of which steps were run |
 | Updates from inside the app (version 1.2.0, 2026-11-25) | Done in code and in automated tests: a production build that was given an address and a key asks once a day whether a newer version exists and says so; on a click it fetches the installer, checks it against the signed notice, starts it and closes; see [Updates from inside the app](#updates-from-inside-the-app). How to make such a release is in the [README](../README.md#building-it), and what to try by hand in [manual-test.bn.md](manual-test.bn.md). **Not yet tried:** any of it in a real build against a real address (it needs a notice and an installer put on a host, and a key, which are the user's to make), an update over an older version, and whether Google Drive hands an `.exe` to a program as it does the snapshot |
 
 ## Prerequisites (Windows)
@@ -174,10 +175,12 @@ outside the repository, its shape is checked (an ID that ends in
 neither part is printed, both go to the build in the temp file, and what
 the build left of them is removed afterwards. Without it the build cannot
 sign in to Google, shows nothing of it, and the script says so. A
-development build is never given one. **Not run with `-GoogleClientFile`
-yet** (a build with it removes `build\windows`, and the user's
-development app was running from there); what reads the file was tried
-alone on 2026-12-22 with made-up clients: Google's JSON, the two parts
+development build is never given one. The user made such a build on
+2026-12-23 and reported that it signed in. This session did not run the
+script with `-GoogleClientFile` itself (a build with it removes
+`build\windows`, and the user's development app was running from
+there); what reads the file was tried alone on 2026-12-22 with made-up
+clients: Google's JSON, the two parts
 without the name around them, and two lines were taken, and swapped
 lines, one line, three lines, broken JSON, a missing secret and a secret
 with a blank or a quote in it were refused.
@@ -1925,7 +1928,7 @@ crosses to the other.
 
 ### Signing in to Google
 
-Being built since 2026-12-18, so that the sync also works without a
+Built from 2026-12-18 to 2026-12-23 (version 1.5.0), so that the sync also works without a
 program that carries a folder ([ROADMAP.md](ROADMAP.md), point 9): the
 app keeps its sync file in a folder of its own in the user's Google
 Drive. A development build signs in, in Settings, as a client the user
@@ -1943,9 +1946,15 @@ which lie in the user's Drive where the user sees them. The brief was
 changed for it with the user's word. With `drive.file` Google gave the
 user a code the same day, in a development build; they typed it on
 Google's page, the app was signed in, and the folder "Dhara" was in
-their Drive. **Not tried with a real account yet:** the sign-in being
-kept over a restart, a second PC, signing out, and a production build
-made with a client.
+their Drive. On 2026-12-23 the user made a production build with a
+client (`-GoogleClientFile`), was given the list of what to try (sign
+in, close and open the app, sign out, a second PC with the same
+account) and reported "all fine". **Which of those steps were run was
+not said, and this session saw none of them:** a restart, a second PC
+and signing out are not known to have been tried one by one. Still
+open as well: whether Drive ever answers a file's bytes by sending the
+app to another host (the app would refuse that and say so), and what a
+sign-in looks like once the Google Cloud project is published.
 
 The sign-in is Google's flow for devices, the only one that needs neither
 a page inside the app nor a port on this PC. `GoogleAuth`

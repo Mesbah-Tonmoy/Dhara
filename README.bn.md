@@ -34,6 +34,9 @@ account, বিজ্ঞাপন বা telemetry নেই।
 - **Play শুরু হয় সবচেয়ে দ্রুত copy থেকে**, আপনার পছন্দের quality-তে।
   কোনো server আটকে গেলে video একই জায়গা থেকে অন্য copy-তে চলতে থাকে।
 - **Resume, countdown সহ পরের episode, My List আর History।**
+- **চাইলে আপনার সব PC-তে একই:** নিজের Google account-এ sign in করুন, অথবা
+  এমন একটা folder বেছে দিন যা OneDrive বা অন্য কোনো program সব PC-তে একই
+  রাখে; My List, history আর কোন video কোথায় থেমেছিল তা আপনার সাথে যায়।
 - **Connection ছাড়া দেখার জন্য download।** এক click-এ film বা episode তার
   subtitle file সহ আপনার disk-এ জমা হয়; কয়েকটা copy থাকলে কোনটা নেবেন তা
   আপনি বেছে নেন। Download pause করা যায়, আর যেখানে থেমেছিল সেখান থেকেই চলে।
@@ -135,7 +138,8 @@ Player-এ:
 ## আপনার data
 
 App যা কিছু রাখে, সব এই PC-তেই থাকে, যদি না আপনি একটা sync folder বেছে দেন
-([একাধিক PC-তে](#একাধিক-pc-তে) দেখুন):
+বা sync-এর জন্য Google-এ sign in করেন ([একাধিক PC-তে](#একাধিক-pc-তে)
+দেখুন):
 
 | কী | কোথায় |
 |---|---|
@@ -144,6 +148,8 @@ App যা কিছু রাখে, সব এই PC-তেই থাকে, �
 | Download করা poster (সর্বোচ্চ ৩০০ MB) | একই folder-এর `images` |
 | TMDB key | development build: Windows Credential Manager, `Dhara/tmdb` নামে। Install করা app-এ key দিয়ে বানানো হলে key তার ভেতরেই থাকে; সে আলাদা করে কিছু রাখে না |
 | My List, history আর position আরেকবার, শুধু sync folder বেছে দিলে | ওই folder-এ `dhara-sync-<এলোমেলো একটা নাম>.json.gz` |
+| একই file, শুধু Google-এ sign in করলে | আপনার Google Drive-এ `Dhara` নামের একটা folder, যা app নিজে বানায় আর আপনি সেখানে দেখতে পান |
+| Google-এর sign-in, শুধু sign in করলে | Windows Credential Manager, `Dhara/google` নামে। এটা Google app-কে যা দিয়েছে সেটা; আপনার password নয়, password app কখনো দেখে না |
 | আপনার download করা video আর তাদের subtitle file | আপনার Downloads folder-এর ভেতরে `Dhara`, প্রতি title-এর জন্য একটা folder; Settings থেকে অন্য folder বেছে দেওয়া যায়। যে file এখনো পুরো হয়নি তার শেষে `.part` থাকে |
 
 App যোগাযোগ করে আপনার চালু করা server-গুলোর সাথে, "Play a URL"-এ আপনি
@@ -156,6 +162,10 @@ App যোগাযোগ করে আপনার চালু করা serve
 করে নতুন version আছে কি না (একই রকম সাধারণ request; আপনার কোন version আছে
 সেটাও বলে না) আর আপনাকে জানায়; আপনি click না করলে কিছু নামায় বা install
 করে না।
+Sync-এর জন্য Google-এ sign in করলে সে Google-এর সাথেও কথা বলে
+(sign in আর sign out-এর জন্য `oauth2.googleapis.com`, আপনার Drive-এর জন্য
+`www.googleapis.com`), আর sync file-এ যা আছে Google তখন তা জানে। Sign in না
+করলে Google-এর সাথে কখনো যোগাযোগ হয় না।
 এর বাইরে কারো সাথে যোগাযোগ করে না, আর কোনো log লেখে না।
 
 ## Download
@@ -183,8 +193,52 @@ Film-এর page-এ **Download**, episode-এর সারিতে বা copy
 ## একাধিক PC-তে
 
 My List, watch history আর কোন video কোথায় থেমেছিল, এগুলো আপনার সব PC-তে
-একই রাখা যায়। আপনি চালু না করা পর্যন্ত এটা বন্ধ থাকে, আর app-এর ভেতরে কোনো
-account লাগে না।
+একই রাখা যায়। আপনি চালু না করা পর্যন্ত এটা বন্ধ থাকে। দুটো উপায় আছে, আর
+দুটো একসাথেও চালু থাকতে পারে: আপনার Google Drive দিয়ে, যার জন্য শুধু একটা
+Google account লাগে; অথবা এমন একটা folder দিয়ে যা আপনার কোনো program সব
+PC-তে একই রাখে।
+
+### আপনার Google Drive দিয়ে
+
+এর জন্য Dhara-র এমন copy লাগে যা Google client দিয়ে বানানো
+([নিজে build করা](#নিজে-build-করা) দেখুন); client ছাড়া বানানো copy-তে এই
+সারিটা দেখা যায় না। প্রতিটা PC-তে Dhara 1.5.0 বা তার পরের version লাগবে।
+
+1. Dhara-তে: Settings, **Sync between PCs**, **Google Drive** সারি,
+   **Sign in…**, তারপর **Get a code**।
+2. Dhara একটা ঠিকানা (`https://www.google.com/device`) আর একটা code দেখায়।
+   ঠিকানাটা নিজের browser-এ খুলুন (এই PC-তে বা phone-এ), code লিখুন,
+   নিজের Google account বেছে রাজি হোন। **Copy address** আর **Copy code**
+   দিয়ে টাইপ করা বাঁচে।
+3. কয়েক সেকেন্ড পরে dialog বলবে "Signed in."। আপনার অন্য PC-গুলোতেও একই
+   Google account দিয়ে একই কাজ করুন।
+
+জেনে রাখুন:
+
+- **Dhara আপনার password কখনো দেখে না।** সেটা আপনি Google-এর পাতায়, নিজের
+  browser-এ লেখেন। Dhara নিজে কোনো পাতা খোলে না, দেখায়ও না।
+- **আপনার Drive-এ Dhara শুধু নিজের বানানো জিনিসই ছুঁতে পারে**: `Dhara`
+  নামের একটা folder, তাতে প্রতি PC-র জন্য ছোট একটা file। আপনার অন্য কোনো
+  file সে দেখতে, পড়তে বা বদলাতে পারে না। সে এই একটা অনুমতিই চায়
+  (Google এটাকে বলে "See, edit, create, and delete only the specific
+  Google Drive files you use with this app")।
+- **আপনি কী দেখেছেন তা তখন আপনার Drive-এ থাকে, Google-এর কাছে**: video-র
+  ঠিকানা আর কখন দেখেছেন। App-এর আর কিছু সেখানে যায় না।
+- এর জন্য নিজে Drive-এ `Dhara` নামে folder বানাবেন না: যে folder app নিজে
+  বানায়নি সেটা সে দেখতে পায় না, নিজেরটা বানিয়ে নেয়। তার folder বা ভেতরের
+  file মুছে ফেললে পরের sync-এ app আবার লিখে দেয়; কিছু হারায় না।
+- **Sign out** এই PC থেকে sign-in সরায় আর Google-কে জানায় যে এটা শেষ।
+  Drive-এর folder থেকে যায়; সরাতে চাইলে সেখান থেকে মুছে দিন। নিজের Google
+  account-এ, যেসব app-এর access আছে তার তালিকা থেকেও Dhara-কে সরানো যায়।
+- সারি যদি বলে sign-in শেষ হয়ে গেছে, আবার sign in করুন: অনেকদিন ব্যবহার না
+  হলে Google sign-in শেষ করে দেয়, আর copy-র পেছনের Google Cloud project
+  "Testing" অবস্থায় থাকলে সাত দিন পরেই।
+- বন্ধু তার নিজের Google account-এ sign in করে, নিজের list পায়। দুজন মানুষ
+  একই account-এ sign in করলে তাদের list আর history এক হয়ে যায়।
+
+### একটা folder দিয়ে
+
+এর জন্য app-এর ভেতরে কোনো account লাগে না।
 
 1. প্রতিটা PC-তে এমন একটা program রাখুন যা একটা folder-কে সব PC-তে একই রাখে।
    OneDrive Windows-এর সাথেই আসে; Google Drive for desktop, Dropbox ইত্যাদিও
@@ -228,6 +282,10 @@ Windows Settings, Apps থেকে Dhara uninstall করুন। এতে ap
 - `%APPDATA%\com.dhara\dhara` folder-টা মুছে দিন
 - Control Panel, Credential Manager, Windows Credentials থেকে `Dhara/tmdb`
   সরিয়ে দিন
+- Google-এ sign in করে থাকলে: uninstall-এর আগে Settings-এ **Sign out**
+  চাপুন (অথবা Credential Manager থেকে `Dhara/google` সরান আর নিজের Google
+  account থেকে Dhara-কে সরিয়ে দিন), আর Google Drive-এর `Dhara` folder মুছে
+  দিন
 - Download করা video আর না লাগলে আপনার Downloads folder-এর `Dhara` folder
   (বা যে folder বেছে দিয়েছিলেন) মুছে দিন
 
@@ -244,6 +302,13 @@ script নেই, yt-dlp নেই, configuration file নেই, আর network
 করে না; তার জায়গায় চলতি একটা build দেয় (November 2026-এর mpv 0.42)। তবে
 এটা ততদিনই ঠিক থাকে যতদিন নতুন build নেওয়া হয়: নিচে
 [Player আপডেট রাখা](#player-আপডেট-রাখা) দেখুন।
+
+App-এর নিজের কোনো account নেই। Sync-এর জন্য Google-এ sign in করলে সেটা
+আপনি নিজের browser-এ করেন: app একটা ঠিকানা আর একটা code দেখায়, নিজে কোনো
+পাতা খোলে না, কোনো port-এ কান পাতে না, আর password কখনো দেখে না। Google যা
+দেয় তা সে Windows Credential Manager-এ রাখে, শুধু সেই একটা অনুমতি চায় যা
+তার নিজের বানানো file-এ সীমিত, আর আপনার Drive-এ যা পায় তা server-এর
+উত্তরের মতোই অবিশ্বস্ত input হিসেবে পড়ে।
 
 ## Player আপডেট রাখা
 
@@ -378,6 +443,41 @@ Discovery, Library index, Titles and matching, TMDB key)। `-Dev` ছাড়�
 Snapshot-কে অবিশ্বাস করে পড়া হয়: app-এর নিজের তালিকার server-এ থাকা video
 ছাড়া তা থেকে কিছু নেওয়া হয় না।
 
+Install করা copy যেন Google Drive দিয়ে sync করতে পারে, তার জন্য একটা Google
+client লাগে: এটা Google-কে বলে কোন app চাইছে। নিজের একটা Google Cloud
+project-এ একবার বানিয়ে নিন (বিনা খরচে; Google মাঝে মাঝে এই পাতাগুলোর নাম
+বদলায়):
+
+1. [console.cloud.google.com](https://console.cloud.google.com)-এ একটা
+   project বানান।
+2. **APIs & Services**, **Library**: **Google Drive API** খুঁজে enable করুন।
+3. **Google Auth Platform**: **Branding** পূরণ করুন (একটা নাম আর আপনার
+   e-mail), আর **Audience**-এ "External" বেছে নিন। Project "Testing"
+   অবস্থায় থাকলে শুধু সেখানে test user হিসেবে লেখা Google account-গুলোই
+   sign in করতে পারে, আর তাদের sign-in সাত দিন পরে শেষ হয়; **Publish app**
+   চাপলে যেকোনো Google account পারে, আর ওই সীমা থাকে না।
+4. **Data Access**, "Add or remove scopes":
+   `https://www.googleapis.com/auth/drive.file` যোগ করুন, আর কিছু নয়।
+5. **Clients**, "Create client", application type **TVs and Limited Input
+   devices**। তার JSON download করুন, অথবা client ID আর client secret
+   দুই লাইনের একটা text file-এ রাখুন, আগে ID। File-টা এই repository-র
+   বাইরে রাখুন।
+6. অন্য option-গুলোর সাথে সেটা দিয়ে installer বানান:
+
+   ```powershell
+   pwsh tool/package.ps1 -SnapshotUrl "<link>" -TmdbKeyFile D:\keys\dhara-tmdb.txt -GoogleClientFile D:\keys\dhara-google.json
+   ```
+
+Client ID আর secret program-এর অংশ হয়ে যায়, TMDB key-র মতোই; installer
+যার কাছে আছে সে বের করে নিতে পারে। এ দুটো বলে কোন app চাইছে, user কে তা
+নয়: কেউ নিজে Google-এর পাতায় রাজি না হলে এগুলো দিয়ে তার Drive-এ পৌঁছানো
+যায় না। অপব্যবহার বলতে আপনার project-এর নামে Google-কে জিজ্ঞেস করা যায়;
+তাই installer বিশ্বস্ত মানুষকেই দিন, আর secret বাইরে চলে গেলে Google
+Cloud-এ নতুন secret বানিয়ে আবার build করুন। Development build script থেকে
+কোনো client নেয় না: সেখানে দুটোই sign-in dialog-এ লিখতে হয়, আর সেগুলো
+Windows Credential Manager-এ থাকে (`Dhara/google-client-id`,
+`Dhara/google-client-secret`)।
+
 Install করা app যেন নিজেই পরের version-এর কথা জানাতে পারে, তার জন্য তাকে
 দুটো জিনিস দিতে হয়: জিজ্ঞেস করার একটা ঠিকানা, আর উত্তর যাচাই করার একটা key।
 একবারের কাজ:
@@ -445,6 +545,10 @@ installer চালাতে হয়।
   করতে পারে, কিন্তু পড়তে পারে না।
 - Self-signed certificate-এর `https` server-এ app যুক্ত হয় না।
 - App শুধু Windows-এ build আর পরীক্ষা করা হয়েছে।
+- Google Drive দিয়ে sync-এর জন্য Google client দিয়ে বানানো copy লাগে;
+  app-এর নিজের কোনো client নেই।
+- Google Drive দিয়ে sync-এর জন্য Google client দিয়ে বানানো copy লাগে;
+  app-এর নিজের কোনো client নেই।
 
 ## আরও পড়তে চাইলে
 

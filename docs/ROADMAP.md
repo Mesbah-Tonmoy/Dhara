@@ -715,6 +715,19 @@ Done:
   such a build with a real account; a restart, a second PC and signing
   out. **Still to do, (7):** those, `docs/security-review.md`, the
   READMEs and `docs/manual-test.bn.md`, and the version.
+- **(7), 2026-12-23.** Version 1.5.0. The user made a production build
+  with `-GoogleClientFile`, went by the list of (6b) and reported "all
+  fine"; which steps they ran was not said. Both READMEs say how to sync
+  through Google Drive, what Google then knows, and how to make the
+  Google client and a build that carries it; `docs/security-review.md`
+  has its rows (two hosts, the flow for devices, the one scope, Google's
+  answers as untrusted input, the sign-in and the client as secrets, the
+  user's Drive under Privacy), with the client in the installer as an
+  accepted gap; `docs/manual-test.bn.md` has section 9. **Open:** the
+  Google Cloud project is still to be published before friends who are
+  not test users can sign in, and a sign-in made in "Testing" ends after
+  seven days. Whether downloads were tried on real BDIX servers is still
+  not known to the docs: the user has not said.
 
 ## Later on 2026-11-21
 
