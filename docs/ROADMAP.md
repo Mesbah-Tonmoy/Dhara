@@ -472,7 +472,9 @@ Done:
   Its saved subtitle files come along, its position and its place in the
   history are the ones of its address in the library, and a saved line
   of the Downloads page has Play. A file that is gone or does not play
-  falls back to the servers. Not tried with a video from a BDIX server.
+  falls back to the servers. Not tried with a video from a BDIX server
+  then; on 2026-12-23 the user reported that downloads from real BDIX
+  servers work.
 - **(8), 2026-12-10.** Version 1.4.0. The brief has its Phase 9 section;
   the READMEs have Downloads; the manual test list has section 8; the
   review is up to date. Tried once in a running copy (a debug build on a
@@ -726,8 +728,10 @@ Done:
   accepted gap; `docs/manual-test.bn.md` has section 9. **Open:** the
   Google Cloud project is still to be published before friends who are
   not test users can sign in, and a sign-in made in "Testing" ends after
-  seven days. Whether downloads were tried on real BDIX servers is still
-  not known to the docs: the user has not said.
+  seven days. The same day the user said that they had tried downloads
+  from real BDIX servers and that they work; the docs of Phase 9 say so
+  now. The brief's line for Privacy got the comma it lacked, with the
+  user's word.
 
 ## Later on 2026-11-21
 
