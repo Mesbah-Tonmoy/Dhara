@@ -96,6 +96,15 @@ installer ("Dhara Dev") দিয়ে।
 8. মাঝপথে player বন্ধ করুন, app বন্ধ করে আবার খুলুন: Home-এর Continue
    Watching থেকে একই জায়গা থেকে চলবে।
 9. History খুলুন: server বদলে দেখা film-টা একবারই আছে।
+10. (Version 1.5.1 থেকে) Server-এ যত রকম video আছে তার প্রতিটার একটা করে
+    চালান: MKV, MP4, AVI, TS, আর Emby server-এর একটা। সবগুলো আগের মতোই
+    শুরু হওয়ার কথা। কোনোটায় "Playback error: the server did not send a
+    video file." দেখালে সেই film-এর নাম আর server লিখে রাখুন: app এখন
+    প্রতিটা video-র শুরুটা নিজে পড়ে দেখে, আর চেনা ধরনের video file না হলে
+    player-কে দেয় না।
+11. বন্ধ বা খুব ধীর একটা server-এর film চালান: app প্রথমে ২ সেকেন্ড, তারপর
+    আরেকবার ১৫ সেকেন্ড পর্যন্ত server-কে জিজ্ঞেস করে; কেউ উত্তর না দিলে
+    কিছুই খোলে না, আর কারণটা লেখা থাকে।
 
 ## ৫. Uninstall
 

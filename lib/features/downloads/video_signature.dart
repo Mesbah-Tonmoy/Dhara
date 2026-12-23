@@ -1,5 +1,5 @@
-/// The containers a saved video may be, each with the one reader of mpv's
-/// that is to read it.
+/// The containers a video may be, each with the one reader of mpv's that
+/// is to read it.
 ///
 /// Left to itself the player goes by what a file holds, not by its name,
 /// and tries its readers one after the other. Some of them read lists: a
@@ -7,9 +7,11 @@
 /// mpv's edit lists makes it open whatever the list names, another file of
 /// this PC or an address on any host (seen with the libmpv the app ships;
 /// `load-unsafe-playlists=no` does not stop a list that lies on the disk).
-/// So a saved file is looked at first ([videoContainerOf]), and the player
-/// is then told to read it as that container and as nothing else
-/// ([mpvOptions]): a reader of video files follows no list.
+/// A server can send such a list in place of a video just as well. So the
+/// start of a video is looked at first ([videoContainerOf]), of a saved
+/// file and of a video on a server alike, and the player is then told to
+/// read it as that container and as nothing else ([mpvOptions]): a reader
+/// of video files follows no list.
 enum VideoContainer {
   /// Matroska and WebM, read by mpv's own reader.
   matroska('mkv'),
@@ -40,17 +42,16 @@ enum VideoContainer {
   /// FFmpeg would choose, and it has readers of lists as well.
   final String lavfFormat;
 
-  /// What the player is set to before it opens a saved file of this kind.
+  /// What the player is set to before it opens a video of this kind.
   Map<String, String> get mpvOptions => {
     'demuxer': demuxer,
     'demuxer-lavf-format': lavfFormat,
   };
 }
 
-/// What the player is set to before it opens anything else (an address on
-/// a server): it finds out by itself what it is given, as it always did.
-/// To be set again after a saved file, or the next video would be read as
-/// the last one's container.
+/// What the player is set to before it is told anything: it would find
+/// out by itself what it is given, and follow a list. No video is opened
+/// so; the tests open one this way to show what the setting keeps out.
 const anyContainerMpvOptions = <String, String>{
   'demuxer': '',
   'demuxer-lavf-format': '',

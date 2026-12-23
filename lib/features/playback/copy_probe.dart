@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:dhara/core/net/safe_http_client.dart';
+import 'package:dhara/features/downloads/video_signature.dart';
 import 'package:flutter/widgets.dart';
 
 /// What asking a server for one video found, just now.
@@ -10,6 +11,7 @@ class CopyProbe {
     required this.url,
     this.time,
     this.address,
+    this.container,
     this.problem,
     this.blocked = false,
     this.refused = false,
@@ -26,6 +28,11 @@ class CopyProbe {
   /// given.
   final Uri? address;
 
+  /// What the file is, going by its first bytes, which the app read
+  /// itself: the one thing the player is told to read it as. `null` if
+  /// the server did not send the start of a video file.
+  final VideoContainer? container;
+
   /// Why the video cannot be played from there, in plain English; `null`
   /// when it can.
   final String? problem;
@@ -38,8 +45,9 @@ class CopyProbe {
   /// the session it was asked with is no longer taken.
   final bool refused;
 
-  /// The server answered, and has the video.
-  bool get ok => problem == null && time != null && address != null;
+  /// The server answered, and what it sends starts as a video file does.
+  bool get ok =>
+      problem == null && time != null && address != null && container != null;
 }
 
 /// Gives the pages what they ask servers for copies with. Without it, or
@@ -62,10 +70,18 @@ class CopyProbeScope extends InheritedWidget {
 /// Asks the servers for videos, all at once: the live ping of smart
 /// playback.
 ///
-/// Each video costs one small request (the first byte of the file is asked
-/// for, and the connection is dropped once the answer's head is in), sent
-/// through `SafeHttpClient`, so only to hosts [isAllowedHost] lets
-/// through, with redirects followed under the app's rules.
+/// Each video costs one small request (the first [videoSignatureBytes]
+/// bytes of the file are asked for, and the connection is dropped once
+/// they are in), sent through `SafeHttpClient`, so only to hosts
+/// [isAllowedHost] lets through, with redirects followed under the app's
+/// rules.
+///
+/// Those bytes say what the file is ([CopyProbe.container]). A server can
+/// send a list in place of a video (a playlist, one of mpv's edit lists, a
+/// manifest), and a player left to find out by itself what it is given
+/// follows a list to any host it names. So a copy is only playable if it
+/// starts as a video file does, and the player is told to read it as that
+/// container and as nothing else, whatever its server sends later.
 class CopyProber {
   CopyProber({
     required bool Function(String host) isAllowedHost,
@@ -111,9 +127,15 @@ class CopyProber {
     Map<String, String> headers = const {},
   }) async {
     try {
-      final answer = await _client.probe(url, headers: headers);
+      final answer = await _client.probe(
+        url,
+        headers: headers,
+        head: videoSignatureBytes,
+      );
+      final container = videoContainerOf(answer.bodyBytes);
       final problem = switch (answer.statusCode) {
-        200 || 206 => null,
+        200 || 206 =>
+          container == null ? 'The server did not send a video file.' : null,
         404 || 410 => 'The video is not on the server any more.',
         401 || 403 => 'The server does not let this video be played.',
         final status => 'The server answered $status.',
@@ -122,6 +144,7 @@ class CopyProber {
         url: url,
         time: answer.responseTime,
         address: answer.url,
+        container: problem == null ? container : null,
         problem: problem,
         refused: answer.statusCode == 401 || answer.statusCode == 403,
       );

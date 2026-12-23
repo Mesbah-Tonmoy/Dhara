@@ -442,6 +442,53 @@ void main() {
 
       expect(response.statusCode, 404);
     });
+
+    test('with a head, gives the first bytes of the file and hangs '
+        'up', () async {
+      var sent = 0;
+      routes['/a'] = (request) => redirect(request, '/big.mkv');
+      // A server that knows no "Range": it sends all of it.
+      routes['/big.mkv'] = (request) async {
+        try {
+          for (var chunk = 0; chunk < 400; chunk++) {
+            request.response.add(List.filled(64 * 1024, chunk + 1));
+            sent++;
+            await request.response.flush();
+            await Future<void>.delayed(const Duration(milliseconds: 1));
+          }
+          await request.response.close();
+        } on Object {
+          // The client hung up.
+        }
+      };
+      routes['/short.mkv'] = (request) => request.response
+        ..statusCode = HttpStatus.partialContent
+        ..add([1, 2, 3])
+        ..close();
+      routes['/page'] = (request) => request.response
+        ..statusCode = HttpStatus.forbidden
+        ..write('Sign in first')
+        ..close();
+
+      final big = await client.probe(at('/a'), head: 1024);
+      final short = await client.probe(at('/short.mkv'), head: 1024);
+      final refused = await client.probe(at('/page'), head: 1024);
+
+      expect(big.url, at('/big.mkv'));
+      // No more than was asked for, though far more came.
+      expect(big.bodyBytes, List.filled(1024, 1));
+      expect(
+        seen.map((request) => request.headers.value('range')),
+        everyElement('bytes=0-1023'),
+      );
+      // A file shorter than that is given whole.
+      expect(short.bodyBytes, [1, 2, 3]);
+      // What is not the file is not read.
+      expect(refused.statusCode, 403);
+      expect(refused.bodyBytes, isEmpty);
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+      expect(sent, lessThan(400));
+    });
   });
 
   test('postJson sends a JSON body and returns the answer', () async {

@@ -6,7 +6,6 @@ import 'package:dhara/core/window/fullscreen.dart';
 import 'package:dhara/features/downloads/download_controller.dart';
 import 'package:dhara/features/downloads/download_store.dart';
 import 'package:dhara/features/downloads/saved_copy.dart';
-import 'package:dhara/features/downloads/video_signature.dart';
 import 'package:dhara/features/playback/copy_probe.dart';
 import 'package:dhara/features/playback/media_sessions.dart';
 import 'package:dhara/features/playback/smart_start.dart';
@@ -428,17 +427,26 @@ class _PlayerScreenState extends State<PlayerScreen> {
       // where it sends the player (FFmpeg would follow a redirect to any
       // host; the app follows them first, under its own rules). A video
       // that is switched asks the other servers first (see [switchTurns]).
+      //
+      // A video that is opened gets a second turn if no server answered
+      // with it in the first: the same copies, with the patience the
+      // player itself has for a video. The player is not handed an
+      // address the app has not read the start of.
       final preferred = SettingsScope.read(context).preferredQuality;
       final turns = switching
-          ? switchTurns(candidates, previous)
-          : [candidates];
-      for (final turn in turns) {
+          ? [
+              for (final turn in switchTurns(candidates, previous))
+                (turn, _askTimeout),
+            ]
+          : [(candidates, _askTimeout), (candidates, _loadTimeout)];
+      for (final (turn, patience) in turns) {
         _asking?.close();
         final asking = _asking = CopyProber(
           isAllowedHost: _mayPlayFrom,
-          timeout: _askTimeout,
+          timeout: patience,
         );
         CopyChoice? found;
+        var signedOut = const <Uri>[];
         try {
           found = await chooseCopy(
             asking,
@@ -447,25 +455,29 @@ class _PlayerScreenState extends State<PlayerScreen> {
             resume: resumeUrl,
             headers: await _headersFor(turn),
           );
+          signedOut = found.refused;
         } on PlaybackBlocked catch (refused) {
           blocked = refused.message;
+          signedOut = refused.refused;
         } finally {
           asking.close();
         }
         // A session a media server no longer takes: signed in afresh the
         // next time.
-        for (final url in found?.refused ?? const <Uri>[]) {
+        for (final url in signedOut) {
           _sessions?.forget(url);
         }
         // The user may have left or moved on while the servers were asked.
         if (!mounted || opening != _opening) return;
-        choice = found ?? choice;
-        if (found?.answeredIn != null) break;
+        if (found != null) {
+          choice = found;
+          break;
+        }
       }
     }
 
     if (switching) {
-      if (choice == null || choice.answeredIn == null) {
+      if (choice == null) {
         // No other copy answers: the video stays as it is, and none of
         // them is tried again by itself.
         _left.addAll([for (final copy in candidates) copy.url]);
@@ -532,11 +544,16 @@ class _PlayerScreenState extends State<PlayerScreen> {
       _choice = choice;
       _choosingFrom = 0;
     });
-    // After a saved file the player is left to find out by itself again
-    // what it is given.
-    if (!_reader.readsAnyVideo) {
-      await _reader.readVideosAs(anyContainerMpvOptions);
-      if (!mounted || opening != _opening) return;
+    // The player is told to read the video as the container its first
+    // bytes are (the app read them itself, see CopyProber) and as nothing
+    // else: a list its server sends in its place is followed nowhere.
+    final told = await _reader.readVideosAs(choice.container.mpvOptions);
+    if (!mounted || opening != _opening) return;
+    if (!told) {
+      setState(() {
+        _error = 'Player security check failed, so playback was blocked.';
+      });
+      return;
     }
     // Only a plain web address is handed to the player: what the app's
     // own client would ask nobody for, the player is not given either.
@@ -732,11 +749,11 @@ class _PlayerScreenState extends State<PlayerScreen> {
         resume: resumeUrl,
         headers: await _headersFor(candidates),
       );
-      if (mounted && _index + 1 == index && choice.answeredIn != null) {
+      if (mounted && _index + 1 == index) {
         _ready = (index: index, choice: choice, at: _clock.elapsed);
       }
     } on PlaybackBlocked {
-      // Said when the video is opened.
+      // Nothing answers yet: asked again, and said, when it is opened.
     } finally {
       asking.close();
     }

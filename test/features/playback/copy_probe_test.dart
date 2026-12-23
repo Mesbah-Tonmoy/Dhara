@@ -2,6 +2,7 @@
 // hosts, which is what the redirect rule is about.
 import 'dart:io';
 
+import 'package:dhara/features/downloads/video_signature.dart';
 import 'package:dhara/features/playback/copy_probe.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -18,7 +19,7 @@ void main() {
         ..statusCode = HttpStatus.partialContent
         ..headers.contentType = ContentType('video', 'x-matroska');
       try {
-        request.response.add(List.filled(64 * 1024, 0));
+        request.response.add(startOfAVideo(64 * 1024));
         await request.response.close();
       } on Object {
         // The client hung up, as it should.
@@ -49,8 +50,91 @@ void main() {
     expect(probe.address, url);
     expect(probe.time, lessThan(const Duration(seconds: 1)));
     expect(probe.problem, isNull);
-    // One byte is asked for, not the film.
-    expect(server.requests.single.headers.value('range'), 'bytes=0-0');
+    // What its first bytes say it is: the player reads it as that.
+    expect(probe.container, VideoContainer.matroska);
+    // Its start is asked for, not the film.
+    expect(server.requests.single.headers.value('range'), 'bytes=0-1023');
+  });
+
+  test('what a video is, is told from its first bytes, not from its '
+      'name', () async {
+    void starts(String path, List<int> head) {
+      server.routes[path] = (request) async {
+        request.response
+          ..statusCode = HttpStatus.partialContent
+          ..add([...head, ...List.filled(1024 - head.length, 0)]);
+        await request.response.close();
+      };
+    }
+
+    starts('/a.mkv', [0x00, 0x00, 0x00, 0x20, ...'ftypisom'.codeUnits]);
+    starts('/b.mp4', [0x1a, 0x45, 0xdf, 0xa3]);
+    starts('/c.avi', [...'RIFF'.codeUnits, 0, 0, 0, 0, ...'AVI '.codeUnits]);
+
+    final a = await prober().probeOne(server.url('/a.mkv'));
+    final b = await prober().probeOne(server.url('/b.mp4'));
+    final c = await prober().probeOne(server.url('/c.avi'));
+
+    expect(a.container, VideoContainer.mp4);
+    expect(b.container, VideoContainer.matroska);
+    expect(c.container, VideoContainer.avi);
+  });
+
+  test('a list, a page or nothing at all sent in place of a video is no '
+      'copy to play', () async {
+    server
+      ..serve('/playlist.mkv', '#EXTM3U\nhttp://elsewhere.example/a.mkv\n')
+      ..serve('/edit-list.mkv', '# mpv EDL v0\nhttp://elsewhere.example/a\n')
+      ..serve('/manifest.mkv', '#EXTM3U\n#EXT-X-VERSION:3\nseg0.ts\n')
+      ..serve('/cue.mkv', 'FILE "http://elsewhere.example/a.mkv" BINARY\n')
+      ..serve('/page.mkv', '<!DOCTYPE html><html><body>Sign in</body></html>')
+      ..serve('/empty.mkv', '');
+
+    for (final path in [
+      '/playlist.mkv',
+      '/edit-list.mkv',
+      '/manifest.mkv',
+      '/cue.mkv',
+      '/page.mkv',
+      '/empty.mkv',
+    ]) {
+      final probe = await prober().probeOne(server.url(path));
+
+      expect(probe.ok, isFalse, reason: path);
+      expect(probe.container, isNull, reason: path);
+      expect(probe.problem, 'The server did not send a video file.');
+      // Its server answered: it is not counted as slow or gone.
+      expect(probe.time, isNotNull, reason: path);
+      expect(probe.blocked, isFalse, reason: path);
+    }
+  });
+
+  test('a server that sends the whole film whatever is asked for is hung '
+      'up on once its start is in', () async {
+    var sent = 0;
+    server.routes['/whole.mkv'] = (request) async {
+      // No "Range" for this one: 200, and all of it.
+      request.response.statusCode = HttpStatus.ok;
+      try {
+        request.response.add(startOfAVideo(64 * 1024));
+        for (var chunk = 0; chunk < 400; chunk++) {
+          request.response.add(List.filled(64 * 1024, 0));
+          sent++;
+          await request.response.flush();
+          await Future<void>.delayed(const Duration(milliseconds: 1));
+        }
+        await request.response.close();
+      } on Object {
+        // The client hung up, as it should.
+      }
+    };
+
+    final probe = await prober().probeOne(server.url('/whole.mkv'));
+
+    expect(probe.ok, isTrue);
+    expect(probe.container, VideoContainer.matroska);
+    await Future<void>.delayed(const Duration(milliseconds: 100));
+    expect(sent, lessThan(400));
   });
 
   test('every copy is asked at once, and the fastest answers first', () async {

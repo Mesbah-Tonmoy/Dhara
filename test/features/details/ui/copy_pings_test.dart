@@ -43,7 +43,7 @@ void main() {
       await Future<void>.delayed(delay);
       request.response.statusCode = HttpStatus.partialContent;
       try {
-        request.response.add(List.filled(1024, 0));
+        request.response.add(startOfAVideo());
         await request.response.close();
       } on Object {
         // The client hung up.
@@ -168,7 +168,7 @@ void main() {
     );
     expect(
       server.requests.map((request) => request.headers.value('range')),
-      everyElement('bytes=0-0'),
+      everyElement('bytes=0-1023'),
     );
   });
 

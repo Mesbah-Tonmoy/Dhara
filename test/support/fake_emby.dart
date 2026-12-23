@@ -162,7 +162,7 @@ class FakeEmby {
     request.response
       ..statusCode = HttpStatus.partialContent
       ..headers.contentType = ContentType('video', 'x-matroska')
-      ..add(List.filled(1024, 0));
+      ..add(startOfAVideo());
     try {
       await request.response.close();
     } on Object {

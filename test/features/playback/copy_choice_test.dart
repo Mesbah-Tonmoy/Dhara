@@ -1,4 +1,5 @@
 import 'package:dhara/core/settings/settings_controller.dart';
+import 'package:dhara/features/downloads/video_signature.dart';
 import 'package:dhara/features/metadata/metadata_store.dart';
 import 'package:dhara/features/metadata/release_name.dart';
 import 'package:dhara/features/playback/copy_choice.dart';
@@ -230,6 +231,7 @@ void main() {
         url: copy.url,
         time: ms == null ? null : Duration(milliseconds: ms),
         address: ms == null ? null : copy.url,
+        container: ms == null ? null : VideoContainer.matroska,
         problem: ms == null ? 'The server did not answer in time.' : null,
       );
 

@@ -603,6 +603,51 @@ void main() {
           ),
         ),
       );
+      // A video on a server is opened the same way. What it is comes from
+      // its first bytes, which the app read itself; a copy without that
+      // cannot be chosen; and the player is told before it is given the
+      // address. It is never left to find out by itself what it is given:
+      // a list a server sends in a video's place would be followed.
+      final probe = File(
+        'lib/features/playback/copy_probe.dart',
+      ).readAsStringSync();
+      expect(
+        probe,
+        allOf(
+          contains('head: videoSignatureBytes,'),
+          contains('final container = videoContainerOf(answer.bodyBytes);'),
+          contains(RegExp(r'address != null &&\s+container != null;')),
+        ),
+      );
+      expect(
+        File('lib/features/playback/smart_start.dart').readAsStringSync(),
+        allOf(
+          contains('final VideoContainer container;'),
+          contains('container: answer.container!,'),
+        ),
+      );
+      expect(
+        _hits(lib, RegExp(r'\bCopyChoice\(')).map((hit) => hit.file).toSet(),
+        {'lib/features/playback/smart_start.dart'},
+      );
+      expect(
+        screen.indexOf(
+          'final told = await _reader.readVideosAs('
+          'choice.container.mpvOptions);',
+        ),
+        inInclusiveRange(0, screen.indexOf('final media = Media(')),
+      );
+      expect(screen, contains(RegExp(r'if \(!told\) \{\s+setState\(')));
+      expect(
+        _hits(
+          lib,
+          RegExp(r'\banyContainerMpvOptions\b'),
+        ).map((hit) => hit.file).toSet(),
+        {
+          'lib/features/downloads/video_signature.dart',
+          'lib/features/player/player_reader.dart',
+        },
+      );
       // No path is ever made an address.
       expect(
         _hits(lib, RegExp('Uri\\.file\\(|toFilePath\\(|[\'"]file:')),

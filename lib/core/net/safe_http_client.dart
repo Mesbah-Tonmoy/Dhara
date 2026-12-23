@@ -249,22 +249,30 @@ class SafeHttpClient {
   /// and the connection is dropped as soon as the final answer's headers
   /// are in. Made for media files, which are far too large to fetch.
   ///
-  /// The returned response has an empty body.
+  /// With [head] the first [head] bytes of the file are waited for as
+  /// well, and are the returned response's body: fewer if the file is
+  /// shorter, none if the server answers with something else than the
+  /// file (not 200 or 206). Without it the body is empty.
   Future<SafeHttpResponse> probe(
     Uri url, {
     Map<String, String> headers = const {},
     Duration? timeout,
+    int head = 0,
   }) =>
       _send(
         'GET',
         url,
-        // Asks for one byte, for servers that would otherwise start
-        // sending the whole file.
-        {HttpHeaders.rangeHeader: 'bytes=0-0', ...headers},
+        // Asks for no more than that (one byte at least), for servers
+        // that would otherwise start sending the whole file.
+        {
+          HttpHeaders.rangeHeader: 'bytes=0-${head > 1 ? head - 1 : 0}',
+          ...headers,
+        },
         null,
         timeout,
         0,
         readBody: false,
+        head: head,
       );
 
   /// Fetches [url] into [file], for an answer too large to hold in memory:
@@ -343,6 +351,7 @@ class SafeHttpClient {
     Duration? timeout,
     int? maxBytes, {
     bool readBody = true,
+    int head = 0,
     _Save? save,
   }) {
     final limit = timeout ?? this.timeout;
@@ -355,6 +364,7 @@ class SafeHttpClient {
       body,
       maxBytes ?? this.maxBytes,
       readBody: readBody,
+      head: head,
       save: save,
     ).timeout(
       limit,
@@ -376,6 +386,7 @@ class SafeHttpClient {
     _Body? body,
     int maxBytes, {
     required bool readBody,
+    int head = 0,
     _Save? save,
   }) async {
     if (!_isWebUrl(url) || !_isAllowedHost(url.host)) {
@@ -435,6 +446,8 @@ class SafeHttpClient {
           final responseTime = watch.elapsed;
           final answered = _headerMap(response.headers);
           final charset = _charsetOf(response.headers);
+          final isTheFile = response.statusCode == HttpStatus.ok ||
+              response.statusCode == HttpStatus.partialContent;
           if (save != null) {
             final saved =
                 await _saveAnswer(call, response, maxBytes, save, from);
@@ -457,7 +470,9 @@ class SafeHttpClient {
             charset: charset,
             bodyBytes: readBody
                 ? await _readBody(call, response, maxBytes)
-                : _dropBody(response),
+                : head > 0 && isTheFile
+                    ? await _readHead(call, response, head)
+                    : _dropBody(response),
           );
         }
 
@@ -513,6 +528,41 @@ class SafeHttpClient {
   static Uint8List _dropBody(HttpClientResponse response) {
     unawaited(response.listen((_) {}).cancel());
     return Uint8List(0);
+  }
+
+  /// The first [length] bytes of what the server is sending, fewer if
+  /// that is all there is; then hangs up.
+  Future<Uint8List> _readHead(
+    _Call call,
+    HttpClientResponse response,
+    int length,
+  ) {
+    final done = Completer<Uint8List>();
+    final bytes = BytesBuilder(copy: false);
+
+    void finish() {
+      if (done.isCompleted) return;
+      final all = bytes.takeBytes();
+      done.complete(
+        all.length > length ? Uint8List.sublistView(all, 0, length) : all,
+      );
+    }
+
+    call.body = response.listen(
+      (chunk) {
+        if (done.isCompleted) return;
+        bytes.add(chunk);
+        if (bytes.length < length) return;
+        unawaited(call.body?.cancel());
+        finish();
+      },
+      onError: (Object error, StackTrace stack) {
+        if (!done.isCompleted) done.completeError(error, stack);
+      },
+      onDone: finish,
+      cancelOnError: true,
+    );
+    return done.future;
   }
 
   Future<Uint8List> _readBody(

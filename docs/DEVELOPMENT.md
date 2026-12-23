@@ -323,13 +323,15 @@ That film showed the green band named above, and took 7.5 s to start
 
 Known gaps:
 
-- A playlist that a server sends in place of a video can name a video on
-  another http(s) host, and the player fetches it. It cannot name a file
-  of this PC (checked by test). mpv has no option to refuse playlists.
-- If no server can be asked beforehand (unreachable, slower than 2 s),
-  the video is opened unchecked and the player reports the real error. If
-  that server answers with a redirect, the video does not start; "Try
-  again" asks the server first once more.
+- *(Closed on 2026-12-24.)* A playlist that a server sends in place of a
+  video could name a video on another http(s) host, and the player
+  fetched it. Now the app reads the start of every video itself and the
+  player is told the one container to read it as: see
+  [What the player reads a file as](#files-of-this-pc-and-what-the-player-reads-them-as).
+- If no server answers beforehand within 2 s, the copies are asked once
+  more with 15 s. If none answers then, nothing is opened, and the
+  player's page says why. (Until 2026-12-24 the first copy was handed to
+  the player unasked.)
 
 ### Files of this PC, and what the player reads them as
 
@@ -339,6 +341,15 @@ itself it goes by what a file holds, and it has readers of lists. So:
 
 - A saved video is looked at (`checkSavedVideo`) and the player told its
   container (`VideoContainer.mpvOptions`).
+- A video on a server is looked at as well (since 2026-12-24): the
+  request that pings a copy (`CopyProber`) asks for its first 1,024
+  bytes, `videoContainerOf` says what they are, and a copy that starts
+  as no video file is no copy to play. `chooseCopy` hands back the
+  container with the copy, and `PlayerScreen` tells the player before it
+  opens the address. A server can send a playlist or an edit list under
+  a video's name, and a player left to itself follows it to any host;
+  one that was told a container does not, whatever the server sends it
+  later. Nothing sets the player back to finding out by itself.
 - A subtitle file, saved with a video or picked by the user, is looked at
   too (`subtitleKindOf` in `lib/features/player/subtitle_file.dart`: it
   must start as SubRip, SubStation Alpha or WebVTT does), and the player
@@ -448,10 +459,12 @@ above, 2 s at most) and `chooseCopy` picks:
   that quality the copy that answered first. All are asked at the same
   moment, so the first to answer is the fastest; the slower servers are
   not waited for
-- a copy that is gone, refused or redirected away is passed over. If no
-  server answers, the first copy is opened unchecked and the player says
-  what is wrong; if every copy is redirected to a host that is no source,
-  nothing is played
+- a copy that is gone, refused or redirected away is passed over, and so
+  is one that does not start as a video file does (the app reads the
+  first 1,024 bytes of each). If no server answers with the video, the
+  copies are asked once more with more patience (15 s); if none answers
+  then, nothing is played and the page says what was wrong with the
+  first copy
 
 If the copy it was left on is gone, another copy goes on from the same
 position, and the old copy's position is forgotten once the new one has
@@ -1976,7 +1989,9 @@ not said, and this session saw none of them:** a restart, a second PC
 and signing out are not known to have been tried one by one. Still
 open as well: whether Drive ever answers a file's bytes by sending the
 app to another host (the app would refuse that and say so), and what a
-sign-in looks like once the Google Cloud project is published.
+sign-in looks like once the Google Cloud project is published (the user
+published it on 2026-12-24; how the sign-in looks since was not
+reported).
 
 The sign-in is Google's flow for devices, the only one that needs neither
 a page inside the app nor a port on this PC. `GoogleAuth`

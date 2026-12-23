@@ -7,6 +7,7 @@ import 'dart:io';
 import 'package:dhara/features/downloads/download_names.dart';
 import 'package:dhara/features/downloads/saved_video.dart';
 import 'package:dhara/features/downloads/video_signature.dart';
+import 'package:dhara/features/playback/copy_probe.dart';
 import 'package:dhara/features/player/player_reader.dart';
 import 'package:dhara/features/player/secure_player.dart';
 import 'package:dhara/features/player/subtitle_file.dart';
@@ -285,6 +286,124 @@ void main() {
         timeout: const Timeout(Duration(seconds: 30)),
       );
     }
+
+    // A list that names an address on the web is another matter: the
+    // player follows it, to any host, and no setting of it says "videos
+    // only". What keeps it out is that the app reads the start of a video
+    // itself and tells the player the one container to read it as.
+    test(
+      'a video on a server is read as the container its first bytes are, '
+      'and a list sent in its place is followed nowhere',
+      () async {
+        final server = await LocalServer.start();
+        addTearDown(server.close);
+        server
+          ..serveFile('/film.mkv', _sampleVideo)
+          ..serveFile('/film.mp4', _sampleMp4);
+        final elsewhere = '${server.url('/film.mkv')}';
+        const lists = {
+          '/playlist.mkv': '#EXTM3U\n@\n',
+          '/edit-list.mkv': '# mpv EDL v0\n@\n',
+        };
+        for (final MapEntry(key: path, value: list) in lists.entries) {
+          server.serve(
+            path,
+            list.replaceFirst('@', elsewhere),
+            contentType: 'video/x-matroska',
+          );
+        }
+        // A server that looks at who asks: the start of a real video for
+        // the app's small request, a list for the player.
+        final start = _sampleVideo.readAsBytesSync().sublist(
+          0,
+          videoSignatureBytes,
+        );
+        server.routes['/two-faced.mkv'] = (request) async {
+          final small =
+              request.headers.value(HttpHeaders.rangeHeader) ==
+              'bytes=0-${videoSignatureBytes - 1}';
+          request.response
+            ..statusCode = small ? HttpStatus.partialContent : HttpStatus.ok
+            ..headers.set(HttpHeaders.contentTypeHeader, 'video/x-matroska');
+          if (small) {
+            request.response.add(start);
+          } else {
+            request.response.write('# mpv EDL v0\n$elsewhere\n');
+          }
+          await request.response.close();
+        };
+
+        await hardenPlayer(player);
+        final reader = PlayerReader(player);
+        final prober = CopyProber(isAllowedHost: (host) => host == '127.0.0.1');
+        addTearDown(prober.close);
+
+        /// Opens the address and says how long what it opened is (nothing
+        /// if it opened nothing), and whether the player went on to the
+        /// address the lists name.
+        Future<(Duration, bool)> opened(String path) async {
+          server.requests.clear();
+          final refused = player.stream.error.first.then((_) => Duration.zero);
+          final loaded = player.stream.duration.firstWhere(
+            (d) => d > Duration.zero,
+          );
+          await player.open(Media('${server.url(path)}'), play: false);
+          final duration = await Future.any([loaded, refused]).timeout(
+            const Duration(seconds: 4),
+            onTimeout: () => Duration.zero,
+          );
+          await player.stop();
+          final followed = server.requests.any(
+            (request) => request.uri.path == '/film.mkv',
+          );
+          return (duration, followed);
+        }
+
+        // The app takes a list for no video ...
+        for (final path in lists.keys) {
+          final probe = await prober.probeOne(server.url(path));
+          expect(probe.ok, isFalse, reason: path);
+          expect(probe.container, isNull, reason: path);
+        }
+        // ... and for a reason: a player left to itself follows it.
+        expect(await reader.readVideosAs(anyContainerMpvOptions), isTrue);
+        for (final path in lists.keys) {
+          final (duration, followed) = await opened(path);
+          expect(duration, greaterThan(Duration.zero), reason: path);
+          expect(followed, isTrue, reason: path);
+        }
+
+        // Told what to read, it follows none: whichever container that
+        // is, and also when the app was shown the start of a real video.
+        final seen = await prober.probeOne(server.url('/two-faced.mkv'));
+        expect(seen.ok, isTrue);
+        expect(seen.container, VideoContainer.matroska);
+        for (final container in [VideoContainer.matroska, VideoContainer.mp4]) {
+          expect(await reader.readVideosAs(container.mpvOptions), isTrue);
+          for (final path in [...lists.keys, '/two-faced.mkv']) {
+            final (duration, followed) = await opened(path);
+            expect(duration, Duration.zero, reason: '$path as $container');
+            expect(followed, isFalse, reason: '$path as $container');
+          }
+        }
+
+        // A video plays, read as what the app found it to be.
+        for (final (path, container) in const [
+          ('/film.mkv', VideoContainer.matroska),
+          ('/film.mp4', VideoContainer.mp4),
+        ]) {
+          final probe = await prober.probeOne(server.url(path));
+          expect(probe.container, container, reason: path);
+          expect(await reader.readVideosAs(container.mpvOptions), isTrue);
+          final (duration, _) = await opened(path);
+          expect(duration, greaterThan(Duration.zero), reason: path);
+        }
+      },
+      skip: _sampleVideo.existsSync() && _sampleMp4.existsSync()
+          ? false
+          : 'no sample videos on this PC',
+      timeout: const Timeout(Duration(seconds: 90)),
+    );
 
     // A video the user downloaded is played from the disk. What was saved
     // came from a server, and need not be a video.

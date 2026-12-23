@@ -728,7 +728,10 @@ Done:
   accepted gap; `docs/manual-test.bn.md` has section 9. **Open:** the
   Google Cloud project is still to be published before friends who are
   not test users can sign in, and a sign-in made in "Testing" ends after
-  seven days. The same day the user said that they had tried downloads
+  seven days. *(On 2026-12-24 the user said the project is published.
+  How the sign-in looks since, and whether an account that was never a
+  test user gets in, was not reported.)* The same day the user said that
+  they had tried downloads
   from real BDIX servers and that they work; the docs of Phase 9 say so
   now. The brief's line for Privacy got the comma it lacked, with the
   user's word.
@@ -770,18 +773,50 @@ the whole code for holes, take out what is not needed, then commit.
   exist twice in the FlixHub and Khulnaplex adapters and four times as
   `_placeholders`.
 - **Open, the user's to decide:**
-  - Finding 13 has a cure now (tell the player the container of a video
-    played from a server too, after the app read its first bytes). It
-    changes how every video is opened, so it wants an increment of its
-    own and a try on real servers.
+  - Finding 13 had a cure waiting (tell the player the container of a
+    video played from a server too, after the app read its first bytes).
+    *Done on 2026-12-24, see section 11.*
   - One made-up device id for all Emby and Jellyfin servers (finding 5)
     could become one per server.
   - The commits of the public repository carry the author's mail
-    address; `PC-Reset-Guide.md` and `momo-and-me/` lie untracked in
-    the folder and are in no ignore list, so `git add .` would publish
-    them.
+    address. `PC-Reset-Guide.md` and `momo-and-me/` lay untracked in the
+    folder; the user moved them out on 2026-12-24.
 - **Not tried:** nothing of this ran against a real server; the checks
   are the automated tests, among them the ones against the real libmpv.
+
+### 11. A list in place of a video (finding 13), 2026-12-24
+
+Version 1.5.1. Asked for by the user after the audit.
+
+- **What was open.** A server could send a playlist, one of mpv's edit
+  lists or a manifest under a video's address, and the player followed
+  it to any http(s) host. No setting of mpv says "videos only".
+- **Done.** The request the app already sent to every copy before
+  playing (the live ping) now asks for the first 1,024 bytes instead of
+  one, and the app looks what they are. A copy that does not start as a
+  video file does is passed over like one that is gone. The player is
+  told to read the chosen copy as that one container and as nothing
+  else, as it is for a saved video since 2026-12-10. With the libmpv the
+  app ships: a player left to itself follows both kinds of list; one
+  that was told a container follows neither, also when the server shows
+  the app the start of a real video and the player a list.
+- **Changed with it.** If no server answered within two seconds, the
+  first copy used to be handed to the player unasked, which then waited
+  for it itself. Now the copies are asked once more, with fifteen
+  seconds, and nothing is opened if none answers then: what is shown is
+  why (not in time, not on the server any more, no video file). Finding
+  30 (a jump at the wrong moment could set the player back to finding
+  out by itself) went with it, since nothing sets it back any more.
+- **What it can cost.** A video that starts with none of the containers
+  the app knows is not played any more: an MP4 that begins with a box
+  other than `ftyp`, `moov`, `mdat`, `free`, `skip` or `wide`, a
+  transport stream that does not begin on a packet, a program stream
+  with something in front of its first pack. The message is "the server
+  did not send a video file".
+- **Not tried:** on a real BDIX server, and in the app's window. For the
+  user: play one video of every kind the servers have (MKV, MP4, AVI,
+  TS, and from the Emby server), switch servers in the middle, let the
+  next episode start by itself, and say which video, if any, is refused.
 
 ## Later on 2026-11-21
 

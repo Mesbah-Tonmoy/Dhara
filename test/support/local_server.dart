@@ -104,3 +104,11 @@ class LocalServer {
 
   Future<void> close() => _server.close(force: true);
 }
+
+/// What a video on a server starts with: the first bytes of a Matroska
+/// file, filled up to [length]. The app reads the start of a video before
+/// it has it played, and takes nothing else for one.
+List<int> startOfAVideo([int length = 1024]) => [
+  0x1a, 0x45, 0xdf, 0xa3, //
+  ...List.filled(length - 4, 0),
+];

@@ -11,10 +11,11 @@ import 'package:media_kit/media_kit.dart';
 /// holds and tries its readers one after the other, and some of them read
 /// lists: a text that is one of mpv's edit lists is followed to whatever
 /// it names, another file of this PC or an address on any host, also when
-/// it is given as a subtitle file under a subtitle's name (seen with the
-/// libmpv the app ships). So a file of this PC is looked at by the app
-/// first, and the player is then told to read it as the one kind of file
-/// it is.
+/// it is given as a subtitle file under a subtitle's name, or sent by a
+/// server in place of a video (seen with the libmpv the app ships). So
+/// the app looks at the start of everything first, a file of this PC and
+/// a video on a server alike, and the player is then told to read it as
+/// the one kind of file it is.
 ///
 /// Because the setting is one for all, every change of it waits here for
 /// the one before: a subtitle file is never added while the reader of the
@@ -26,13 +27,8 @@ class PlayerReader {
   Map<String, String> _video = anyContainerMpvOptions;
   Future<void> _turn = Future.value();
 
-  /// Whether videos are read as whatever the player finds them to be (an
-  /// address on a server), not as the container of a saved file.
-  bool get readsAnyVideo => identical(_video, anyContainerMpvOptions);
-
   /// Sets what the next video is read as, and reads it back. Returns
-  /// whether the player is set so now: a saved file is not opened
-  /// otherwise.
+  /// whether the player is set so now: no video is opened otherwise.
   Future<bool> readVideosAs(Map<String, String> options) => _inTurn(() async {
     final native = _player.platform;
     if (native is! NativePlayer) return false;

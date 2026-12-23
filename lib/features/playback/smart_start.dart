@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:dhara/core/settings/settings_controller.dart';
+import 'package:dhara/features/downloads/video_signature.dart';
 import 'package:dhara/features/playback/copy_choice.dart';
 import 'package:dhara/features/playback/copy_probe.dart';
 import 'package:flutter/foundation.dart';
@@ -19,8 +20,7 @@ class PlayCandidate {
 
 /// One video of the player's queue: what to call it, and the copies it can
 /// be played from. With several, the player asks their servers and takes
-/// the fastest at the preferred quality (see [chooseCopy]); the first is
-/// the one to fall back on.
+/// the fastest at the preferred quality (see [chooseCopy]).
 @immutable
 class PlayEntry {
   const PlayEntry({required this.candidates, this.title});
@@ -36,13 +36,17 @@ class PlayEntry {
   final String? title;
 }
 
-/// A video that must not be opened: its server sends the player somewhere
-/// the app is not allowed to go.
+/// A video that is not opened: no server answered with it. It did not
+/// answer at all, or not with a video file, or it sends the player
+/// somewhere the app is not allowed to go.
 class PlaybackBlocked implements Exception {
-  const PlaybackBlocked(this.message);
+  const PlaybackBlocked(this.message, {this.refused = const []});
 
   /// Plain English, safe to show.
   final String message;
+
+  /// The copies whose server wanted a sign-in (see `CopyProbe.refused`).
+  final List<Uri> refused;
 
   @override
   String toString() => 'PlaybackBlocked: $message';
@@ -54,9 +58,10 @@ class CopyChoice {
   const CopyChoice({
     required this.url,
     required this.address,
+    required this.container,
     required this.asked,
     required this.answered,
-    this.answeredIn,
+    required this.answeredIn,
     this.headers = const {},
     this.refused = const [],
   });
@@ -68,9 +73,12 @@ class CopyChoice {
   /// redirects to.
   final Uri address;
 
-  /// How long its server took to answer; `null` if it did not, and the
-  /// copy is opened all the same (the player then reports the problem).
-  final Duration? answeredIn;
+  /// What the file is, going by its first bytes (see `CopyProber`): the
+  /// player is told to read it as this and as nothing else.
+  final VideoContainer container;
+
+  /// How long its server took to answer.
+  final Duration answeredIn;
 
   /// How many copies were asked for, and how many of their servers had
   /// answered with the video by the time this one was chosen.
@@ -195,10 +203,9 @@ List<List<PlayCandidate>> switchTurns(
 /// Asks the servers for [candidates] (all at once, through [prober]) and
 /// chooses the copy to play, as [CopyPick] says.
 ///
-/// If no server answers with the video, the first copy that is not
-/// blocked is opened unchecked: the player then reports the real problem.
-/// Throws [PlaybackBlocked] if every copy is redirected to where the app
-/// may not go.
+/// Throws [PlaybackBlocked] if no server answers with the video: nothing
+/// is opened then. The player is only ever given an address the app has
+/// read the start of.
 ///
 /// [headers] are the request headers of the copies that need any (see
 /// `MediaSessions`); the chosen copy's come back in the [CopyChoice].
@@ -239,7 +246,8 @@ Future<CopyChoice> chooseCopy(
     return CopyChoice(
       url: copy.url,
       address: address,
-      answeredIn: answer.time,
+      container: answer.container!,
+      answeredIn: answer.time!,
       asked: asked,
       answered: pick.answered,
       headers: address.host == copy.url.host
@@ -248,24 +256,14 @@ Future<CopyChoice> chooseCopy(
       refused: refused,
     );
   }
-  // No server answered with the video.
-  for (final candidate in candidates) {
-    final answer = pick.answerOf(candidate.url);
-    if (answer != null && answer.blocked) continue;
-    return CopyChoice(
-      url: candidate.url,
-      address: candidate.url,
-      asked: asked,
-      answered: 0,
-      headers: headers[candidate.url] ?? const {},
-      refused: refused,
-    );
-  }
+  // No server answered with the video: what was wrong with the first copy
+  // is what is said.
   throw PlaybackBlocked(
     _lowerFirst(
       pick.answerOf(candidates.first.url)?.problem ??
-          'The server redirects this video elsewhere.',
+          'The server did not answer.',
     ),
+    refused: refused,
   );
 }
 

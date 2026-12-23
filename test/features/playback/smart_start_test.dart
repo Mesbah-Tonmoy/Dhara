@@ -3,6 +3,7 @@
 import 'dart:io';
 
 import 'package:dhara/core/settings/settings_controller.dart';
+import 'package:dhara/features/downloads/video_signature.dart';
 import 'package:dhara/features/metadata/metadata_store.dart';
 import 'package:dhara/features/metadata/release_name.dart';
 import 'package:dhara/features/playback/copy_probe.dart';
@@ -23,6 +24,7 @@ CopyProbe _answer(String name, int ms) => CopyProbe(
   url: _at(name),
   time: Duration(milliseconds: ms),
   address: _at(name),
+  container: VideoContainer.matroska,
 );
 
 CopyProbe _silent(String name) =>
@@ -144,7 +146,7 @@ void main() {
         await Future<void>.delayed(delay);
         request.response.statusCode = HttpStatus.partialContent;
         try {
-          request.response.add(List.filled(1024, 0));
+          request.response.add(startOfAVideo());
           await request.response.close();
         } on Object {
           // The client hung up.
@@ -247,23 +249,32 @@ void main() {
         request.response.statusCode = allowed
             ? HttpStatus.partialContent
             : HttpStatus.unauthorized;
+        if (allowed) request.response.add(startOfAVideo());
         await request.response.close();
       };
       const session = {'X-Emby-Token': 'token-1'};
       final copy = at('/private.mkv');
 
-      final refused = await chooseCopy(prober(), [copy]);
-      expect(refused.answeredIn, isNull);
-      expect(refused.headers, isEmpty);
-      // Said, so that the session can be signed in for afresh.
-      expect(refused.refused, [copy.url]);
+      await expectLater(
+        chooseCopy(prober(), [copy]),
+        throwsA(
+          isA<PlaybackBlocked>()
+              .having(
+                (blocked) => blocked.message,
+                'message',
+                'the server does not let this video be played.',
+              )
+              // Said, so that the session can be signed in for afresh.
+              .having((blocked) => blocked.refused, 'refused', [copy.url]),
+        ),
+      );
 
       final choice = await chooseCopy(
         prober(),
         [copy],
         headers: {copy.url: session},
       );
-      expect(choice.answeredIn, isNotNull);
+      expect(choice.container, VideoContainer.matroska);
       expect(choice.address, copy.url);
       expect(choice.headers, session);
       expect(choice.refused, isEmpty);
@@ -271,6 +282,7 @@ void main() {
 
     test('a session does not follow a redirect to another host', () async {
       video('/video.mkv');
+      video('/here.mkv');
       final elsewhere = server.url('/video.mkv').replace(host: 'localhost');
       server.redirect('/private.mkv', '$elsewhere');
       final both = CopyProber(
@@ -298,6 +310,7 @@ void main() {
 
     test('a single address is asked too, for where it leads', () async {
       video('/video.mkv');
+      video('/here.mkv');
       server.redirect('/play/42', '/video.mkv');
 
       final choice = await chooseCopy(prober(), [at('/play/42')]);
@@ -307,19 +320,71 @@ void main() {
       expect((choice.asked, choice.answered), (1, 1));
     });
 
-    test('if no server answers, the first copy is opened unchecked', () async {
+    test('if no server answers with the video, nothing is opened', () async {
       video('/late.mkv', delay: const Duration(seconds: 2));
 
-      final choice = await chooseCopy(
-        prober(timeout: const Duration(milliseconds: 200)),
-        [at('/late.mkv', 1080), at('/gone.mkv', 1080)],
+      // The player is given no address the app has not read the start of.
+      await expectLater(
+        chooseCopy(prober(timeout: const Duration(milliseconds: 200)), [
+          at('/late.mkv', 1080),
+          at('/gone.mkv', 1080),
+        ]),
+        throwsA(
+          isA<PlaybackBlocked>().having(
+            (blocked) => blocked.message,
+            'message',
+            'the server did not answer in time.',
+          ),
+        ),
       );
 
-      // The player then reports what is wrong with it.
+      // With more patience, the same copy is there.
+      final choice = await chooseCopy(
+        prober(timeout: const Duration(seconds: 10)),
+        [at('/late.mkv', 1080), at('/gone.mkv', 1080)],
+      );
       expect(choice.url, server.url('/late.mkv'));
-      expect(choice.address, server.url('/late.mkv'));
-      expect(choice.answeredIn, isNull);
-      expect((choice.asked, choice.answered), (2, 0));
+      expect((choice.asked, choice.answered), (2, 1));
+    });
+
+    test('a list sent in place of a video is no copy to play', () async {
+      // What the video's name is tells nothing: its first bytes do.
+      for (final (path, list) in const [
+        ('/playlist.mkv', '#EXTM3U\nhttp://elsewhere.example/a.mkv\n'),
+        ('/edit-list.mkv', '# mpv EDL v0\nhttp://elsewhere.example/a.mkv\n'),
+        ('/page.mkv', '<html><body>Sign in</body></html>'),
+      ]) {
+        server.routes[path] = (request) async {
+          request.response
+            ..statusCode = HttpStatus.partialContent
+            ..headers.contentType = ContentType('video', 'x-matroska')
+            ..write(list);
+          await request.response.close();
+        };
+      }
+      video('/film.720p.mkv', delay: const Duration(milliseconds: 150));
+
+      // The other copy is taken, though it is slower and of less quality.
+      final choice = await chooseCopy(prober(), [
+        at('/playlist.mkv', 2160),
+        at('/edit-list.mkv', 1080),
+        at('/film.720p.mkv', 720),
+      ]);
+      expect(choice.url, server.url('/film.720p.mkv'));
+      expect(choice.container, VideoContainer.matroska);
+      expect((choice.asked, choice.answered), (3, 1));
+
+      // With no other copy, nothing is played.
+      await expectLater(
+        chooseCopy(prober(), [at('/playlist.mkv'), at('/page.mkv')]),
+        throwsA(
+          isA<PlaybackBlocked>().having(
+            (blocked) => blocked.message,
+            'message',
+            'the server did not send a video file.',
+          ),
+        ),
+      );
     });
 
     test('a copy that is redirected away is never opened', () async {
@@ -328,13 +393,14 @@ void main() {
         ..redirect('/away.mkv', '$elsewhere')
         ..redirect('/loop.mkv', '/loop.mkv');
       video('/video.mkv');
+      video('/here.mkv');
 
       // The other copy is taken ...
       final choice = await chooseCopy(prober(), [
         at('/away.mkv', 2160),
-        at('/gone.mkv', 1080),
+        at('/here.mkv', 1080),
       ]);
-      expect(choice.url, server.url('/gone.mkv'));
+      expect(choice.url, server.url('/here.mkv'));
 
       // ... and with no other copy, nothing is played.
       await expectLater(
